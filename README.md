@@ -61,6 +61,18 @@ typed by hand. Currencies the ECB doesn't publish (e.g. TWD, SAR, AED, CLP)
 need the rate entered by hand. Saved valuations keep the currency and rate
 used, show the currency on each row, and include the dollar figures.
 
+## ADRs
+
+Tick **Buying through an ADR** in the Company section and enter how many
+ordinary shares one ADR represents (e.g. 0.5 or 2), then the ADR's US dollar
+price in step 6. The valuation per ordinary share is unchanged. The ADR price
+is converted to a price per ordinary share in the company's currency
+(ADR price × exchange rate ÷ shares per ADR), and that price drives the
+margin-of-safety check, cost of 1 and the implied return. A **Per ADR** block
+shows intrinsic value and the buy-at-or-below price per ADR in US dollars.
+Saved valuations keep the ADR ratio and price, mark the row **ADR**, and show
+its value and price per ADR.
+
 ## Live rates
 
 Two settings, both on by default, can be ticked off to type figures by hand:

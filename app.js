@@ -10,9 +10,9 @@
     'otherNonCash', 'maintenanceCapex', 'extraWorkingCapital',
     'growth', 'years', 'terminalGrowth', 'treasury',
     'excessCash', 'shares', 'mos', 'price', 'floor',
-    'retained', 'mvStart', 'mvEnd', 'fxRate'
+    'retained', 'mvStart', 'mvEnd', 'fxRate', 'adrRatio', 'adrPrice'
   ];
-  const checkFields = ['competence', 'highReturns', 'littleDebt', 'moat', 'management'];
+  const checkFields = ['competence', 'highReturns', 'littleDebt', 'moat', 'management', 'adr'];
   const textFields = ['symbol', 'companyName', 'currency'];
   // Settings: kept when loading the example or clearing.
   const settingFields = ['autoTreasury', 'autoInflation', 'autoFx'];
@@ -145,7 +145,8 @@
     growth: 5, years: 10, terminalGrowth: 2.5, treasury: 4.75,
     excessCash: 500, shares: 200, mos: 25, price: 180, floor: 10,
     retained: 4000, mvStart: 20000, mvEnd: 27000,
-    competence: true, highReturns: true, littleDebt: true, moat: true, management: true
+    competence: true, highReturns: true, littleDebt: true, moat: true, management: true,
+    adr: false, adrRatio: '', adrPrice: ''
   };
 
   function read(id) {
@@ -232,8 +233,22 @@
     const excessCash = or0(read('excessCash'));
     const shares = read('shares');
     const mos = pct(read('mos'));
-    const price = read('price');
     const floor = pct(read('floor'));
+
+    // Exchange rate: units of the company's currency per 1 US dollar.
+    const fxRate = CUR === 'USD' ? 1 : read('fxRate');
+    const fxOk = fxRate !== null && fxRate > 0;
+
+    // ADR: the price paid is the ADR's dollar price, converted to a price per ordinary share.
+    const adrOn = $('adr').checked;
+    const sharesPerAdr = read('adrRatio');
+    const adrPrice = read('adrPrice');
+    $('adrFields').hidden = !adrOn;
+    $('adrPriceField').hidden = !adrOn;
+    $('priceField').hidden = adrOn;
+    $('rPriceLabel').textContent = adrOn ? 'ADR price per share' : 'Current price';
+    $('uPriceLabel').textContent = adrOn ? 'ADR price per share' : 'Current price';
+    const price = adrOn ? V.adrToLocalPrice(adrPrice, fxRate, sharesPerAdr) : read('price');
 
     $('yearsWarn').hidden = years === null || (years >= 5 && years <= 10);
 
@@ -269,13 +284,17 @@
     $('rIV').textContent = money(iv.intrinsicValue);
     $('rIVps').textContent = hasShares ? perShare(ivPS) : 'enter shares';
     $('rBuy').textContent = buyPS !== null ? perShare(buyPS) : (hasShares ? 'enter margin' : '–');
-    $('rPrice').textContent = price !== null ? perShare(price) : '–';
+    let priceMissing = '–';
+    if (adrOn) {
+      if (!(sharesPerAdr > 0)) priceMissing = 'enter ADR ratio';
+      else if (adrPrice === null) priceMissing = 'enter ADR price';
+      else if (!fxOk) priceMissing = 'enter exchange rate';
+    }
+    $('rPrice').textContent = price !== null ? perShare(price) : priceMissing;
     // Cost of $1 of intrinsic value at today's price.
     $('rRatio').textContent = hasShares && price !== null && ivPS > 0 ? ratio(price / ivPS) : '–';
 
     // US dollar conversion (does not affect the valuation itself).
-    const fxRate = CUR === 'USD' ? 1 : read('fxRate');
-    const fxOk = fxRate !== null && fxRate > 0;
     const toUsd = function (v) { return fxOk && v !== null ? v / fxRate : null; };
     const usd = CUR === 'USD' ? null : {
       fxRate: fxOk ? fxRate : null,
@@ -293,6 +312,24 @@
       $('uPrice').textContent = perShare(usd.price, 'USD');
     }
 
+    // Per-ADR figures, in US dollars.
+    const toAdr = function (v) { return adrOn ? V.perShareToAdrUsd(v, fxRate, sharesPerAdr) : null; };
+    const adr = adrOn ? {
+      sharesPerAdr: sharesPerAdr > 0 ? sharesPerAdr : null,
+      adrPrice: adrPrice,
+      intrinsicValuePerAdr: toAdr(ivPS),
+      buyAtOrBelowPerAdr: toAdr(buyPS)
+    } : null;
+    $('adrBlock').hidden = !adrOn;
+    if (adr) {
+      $('adrHeadNote').textContent = sharesPerAdr > 0
+        ? '(1 ADR = ' + sharesPerAdr + ' share' + (sharesPerAdr === 1 ? '' : 's') + (CUR === 'USD' ? '' : ', in US $') + ')'
+        : '— enter the ADR ratio';
+      $('aIV').textContent = perShare(adr.intrinsicValuePerAdr, 'USD');
+      $('aBuy').textContent = perShare(adr.buyAtOrBelowPerAdr, 'USD');
+      $('aPrice').textContent = perShare(adrPrice, 'USD');
+    }
+
     // Step 7
     let k = null;
     if (hasShares && price !== null) {
@@ -305,9 +342,12 @@
     if (!competent) verdict(list, false, 'Step 1: outside the circle of competence. Put it in the "too hard" pile.');
     if (oe0 <= 0) verdict(list, false, 'Step 2: owner earnings are not positive. There are no coupons to value.');
     if (hasShares && price !== null && buyPS !== null) {
-      verdict(list, price <= buyPS,
-        'Step 6: price ' + perShare(price) + (price <= buyPS ? ' is at or below ' : ' is above ') +
-        'the margin-of-safety price of ' + perShare(buyPS) + '.');
+      verdict(list, price <= buyPS, adrOn
+        ? 'Step 6: ADR price ' + perShare(adrPrice, 'USD') + (price <= buyPS ? ' is at or below ' : ' is above ') +
+          'the margin-of-safety price of ' + perShare(adr.buyAtOrBelowPerAdr, 'USD') + ' per ADR (' + perShare(price) +
+          ' vs ' + perShare(buyPS) + ' per share).'
+        : 'Step 6: price ' + perShare(price) + (price <= buyPS ? ' is at or below ' : ' is above ') +
+          'the margin-of-safety price of ' + perShare(buyPS) + '.');
     }
     if (k !== null) {
       verdict(list, k > r, 'Step 7: implied return ' + rate(k) + (k > r ? ' beats' : ' does not beat') +
@@ -351,6 +391,7 @@
         retainedPerDollar: retReady ? ret.perDollar : null,
         currency: CUR,
         usd: usd,
+        adr: adr,
         schedule: iv.rows.map(function (row) { return { year: row.year, ownerEarnings: row.ownerEarnings, presentValue: row.presentValue }; })
       },
       checks: buildChecks({
@@ -379,7 +420,7 @@
   }
 
   function clearResults() {
-    ['rPVx', 'rPVt', 'rCash', 'rIV', 'rIVps', 'rBuy', 'rPrice', 'rRatio', 'rK', 'uIV', 'uIVps', 'uBuy', 'uPrice'].forEach(function (id) { $(id).textContent = '–'; });
+    ['rPVx', 'rPVt', 'rCash', 'rIV', 'rIVps', 'rBuy', 'rPrice', 'rRatio', 'rK', 'uIV', 'uIVps', 'uBuy', 'uPrice', 'aIV', 'aBuy', 'aPrice'].forEach(function (id) { $(id).textContent = '–'; });
     $('verdicts').innerHTML = '';
     document.querySelector('#schedule tbody').innerHTML = '';
     document.querySelector('#schedule tfoot').innerHTML = '';
@@ -556,6 +597,7 @@
     if (kind === 'price') return perShare(n, cur);
     if (kind === 'count') return n.toLocaleString() + unit;
     if (kind === 'fx') return n + ' ' + cur + ' per USD';
+    if (kind === 'num') return String(n);
     return money(n, cur, unit);
   }
 
@@ -603,7 +645,10 @@
       (foreign ? '<tr><th>Exchange rate</th><td>' + esc(fmtWith(u, 'fx', rec.inputs.fxRate, cur)) + '</td></tr>' +
         '<tr><th>Exchange rate auto-filled</th><td>' + (rec.inputs.autoFx ? 'Yes' : 'No') +
         (rec.inputs.fxAsOf ? ' (ECB, ' + esc(fmtDate(rec.inputs.fxAsOf)) + ')' : '') + '</td></tr>' : '') +
-      INPUT_LABELS.map(function (f) {
+      '<tr><th>Bought through an ADR</th><td>' + (rec.inputs.adr ? 'Yes' : 'No') + '</td></tr>' +
+      (rec.inputs.adr ? '<tr><th>Ordinary shares per ADR</th><td>' + esc(fmtWith(u, 'num', rec.inputs.adrRatio)) + '</td></tr>' +
+        '<tr><th>ADR price</th><td>' + esc(fmtWith(u, 'price', rec.inputs.adrPrice, 'USD')) + '</td></tr>' : '') +
+      INPUT_LABELS.filter(function (f) { return !(rec.inputs.adr && f[0] === 'price'); }).map(function (f) {
         return '<tr><th>' + esc(f[1]) + '</th><td>' + esc(fmtWith(u, f[2], rec.inputs[f[0]], cur)) + '</td></tr>';
       }).join('');
     const settings =
@@ -626,11 +671,19 @@
       ['Intrinsic value', money_(R.intrinsicValue)],
       ['Intrinsic value per share', ps(R.intrinsicValuePerShare)],
       ['Buy at or below', ps(R.buyAtOrBelow)],
-      ['Share price', ps(R.price)],
+      [R.adr ? 'ADR price per share' : 'Share price', ps(R.price)],
       ['Cost of 1 of value', ratio(R.costOfDollar, cur)],
       ['Implied return', R.impliedReturn === null ? '–' : rate(R.impliedReturn)],
       ['Market value per 1 retained', R.retainedPerDollar === null ? '–' : ratio(R.retainedPerDollar, cur)]
     ].map(function (x) { return '<tr><th>' + esc(x[0]) + '</th><td>' + esc(x[1]) + '</td></tr>'; }).join('');
+
+    const A = R.adr;
+    const adrRows = A ? [
+      ['Shares per ADR', A.sharesPerAdr === null ? 'not entered' : String(A.sharesPerAdr)],
+      ['Intrinsic value per ADR', perShare(A.intrinsicValuePerAdr, 'USD')],
+      ['Buy at or below', perShare(A.buyAtOrBelowPerAdr, 'USD')],
+      ['ADR price', perShare(A.adrPrice, 'USD')]
+    ].map(function (x) { return '<tr><th>' + esc(x[0]) + '</th><td>' + esc(x[1]) + '</td></tr>'; }).join('') : '';
 
     const U = R.usd;
     const usdRows = foreign && U ? [
@@ -638,7 +691,7 @@
       ['Intrinsic value', money(U.intrinsicValue, 'USD', u)],
       ['Intrinsic value per share', perShare(U.intrinsicValuePerShare, 'USD')],
       ['Buy at or below', perShare(U.buyAtOrBelow, 'USD')],
-      ['Share price', perShare(U.price, 'USD')]
+      [A ? 'ADR price per share' : 'Share price', perShare(U.price, 'USD')]
     ].map(function (x) { return '<tr><th>' + esc(x[0]) + '</th><td>' + esc(x[1]) + '</td></tr>'; }).join('') : '';
 
     const schedule = (R.schedule || []).map(function (row) {
@@ -647,11 +700,15 @@
 
     return '<details class="saved-item' + (stale ? ' is-stale' : '') + '" data-id="' + esc(rec.id) + '">' +
       '<summary>' +
-        '<span class="sym">' + esc(rec.symbol) + '<span class="cur" title="Reporting currency">' + esc(curInfo(cur).sym.trim()) + '</span></span>' +
+        '<span class="sym">' + esc(rec.symbol) + '<span class="cur" title="Reporting currency">' + esc(curInfo(cur).sym.trim()) + '</span>' +
+          (A ? '<span class="cur adr" title="Bought through an ADR; value and price are per ADR in US dollars">ADR</span>' : '') + '</span>' +
         '<span class="co">' + esc(rec.name || '—') + '</span>' +
         '<span class="dt" data-label="Date">' + esc(fmtDateTime(rec.savedAt)) + (stale ? ' ' + STALE_TAG : '') + '</span>' +
-        '<span class="n" data-label="Value / share">' + esc(ps(R.intrinsicValuePerShare)) + '</span>' +
-        '<span class="n" data-label="Price">' + esc(ps(R.price)) + '</span>' +
+        (A
+          ? '<span class="n" data-label="Value / ADR" title="Per ADR">' + esc(perShare(A.intrinsicValuePerAdr, 'USD')) + '<small>/ADR</small></span>' +
+            '<span class="n" data-label="ADR price" title="ADR price">' + esc(perShare(A.adrPrice, 'USD')) + '<small>/ADR</small></span>'
+          : '<span class="n" data-label="Value / share">' + esc(ps(R.intrinsicValuePerShare)) + '</span>' +
+            '<span class="n" data-label="Price">' + esc(ps(R.price)) + '</span>') +
         '<span class="n" data-label="Cost of 1">' + esc(ratio(R.costOfDollar, cur)) + '</span>' +
         '<span class="n" data-label="Implied return">' + esc(R.impliedReturn === null ? '–' : rate(R.impliedReturn)) + '</span>' +
         '<span class="pill ' + mos + '" data-label="Margin of safety">' + STATUS_TEXT[mos] + '</span>' +
@@ -669,6 +726,7 @@
           '<section><h3>Inputs used</h3><table class="kv">' + inputsRows + settings + '</table></section>' +
           '<section><h3>Pass / fail</h3><ul class="checks">' + checks + '</ul>' +
             '<h3>Results' + (foreign ? ' (' + esc(cur) + ')' : '') + '</h3><table class="kv">' + results + '</table>' +
+            (adrRows ? '<h3>Per ADR (US $)</h3><table class="kv">' + adrRows + '</table>' : '') +
             (usdRows ? '<h3>In US dollars</h3><table class="kv">' + usdRows + '</table>' : '') + '</section>' +
           '<section><h3>Coupon schedule</h3><table class="kv sched"><thead><tr><th>Year</th><th>Owner earnings</th><th>Present value</th></tr></thead><tbody>' + schedule + '</tbody></table></section>' +
         '</div>' +

@@ -70,3 +70,14 @@ test('retained-earnings test', () => {
   assert.equal(r.passes, true); close(r.perDollar, 1.75);
   assert.equal(V.retainedEarningsTest(4000, 20000, 22000).passes, false);
 });
+
+test('ADR conversions', () => {
+  // 1 ADR = 0.5 shares, 0.9 EUR per USD, ADR at $100 -> €180 per share
+  close(V.adrToLocalPrice(100, 0.9, 0.5), 180);
+  // €180 per share -> $100 per ADR (round trip)
+  close(V.perShareToAdrUsd(180, 0.9, 0.5), 100);
+  // 1 ADR = 2 shares of a USD reporter: $50 ADR -> $25 per share
+  close(V.adrToLocalPrice(50, 1, 2), 25);
+  assert.equal(V.adrToLocalPrice(100, 0.9, 0), null);
+  assert.equal(V.perShareToAdrUsd(180, null, 0.5), null);
+});

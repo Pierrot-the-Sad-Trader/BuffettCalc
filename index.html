@@ -53,6 +53,16 @@
           </label>
           <p class="live" id="fxLive" hidden></p>
         </div>
+        <label class="check toggle">
+          <input type="checkbox" id="adr">
+          <span>Buying through an ADR (American Depositary Receipt)</span>
+        </label>
+        <div id="adrFields" hidden>
+          <div class="grid">
+            <label>Ordinary shares per ADR<input type="number" step="any" min="0" id="adrRatio" placeholder="e.g. 0.5"></label>
+          </div>
+          <p class="why fx-note">Enter how many ordinary shares one ADR represents: 0.5 if one ADR is half a share, 2 if it is two shares. Enter the ADR's US dollar price in step 6. It is converted to a price per ordinary share for the margin of safety, cost and implied return; the valuation per share is unchanged.</p>
+        </div>
         <p class="why fx-note" id="fxNote" hidden>Enter every amount and the share price in this currency. Results are shown in this currency, with a US dollar conversion underneath. The exchange rate does not change the valuation.</p>
       </section>
 
@@ -139,7 +149,8 @@
         <p class="why">Buy only at a meaningful discount to intrinsic value, because the estimate can be wrong. Buffett has not fixed a single percentage, so choose your own.</p>
         <div class="grid">
           <label>Margin of safety, %<input type="number" step="any" min="0" max="99" id="mos"></label>
-          <label><span>Current share price, <span id="priceCur">$</span></span><input type="number" step="any" id="price"></label>
+          <label id="priceField"><span>Current share price, <span id="priceCur">$</span></span><input type="number" step="any" id="price"></label>
+          <label id="adrPriceField" hidden>ADR price, US $<input type="number" step="any" id="adrPrice"></label>
         </div>
       </section>
 
@@ -195,10 +206,19 @@
           <div class="big"><dt>Intrinsic value</dt><dd id="rIV">–</dd></div>
           <div class="big"><dt>Per share</dt><dd id="rIVps">–</dd></div>
           <div><dt>Buy at or below</dt><dd id="rBuy">–</dd></div>
-          <div><dt>Current price</dt><dd id="rPrice">–</dd></div>
+          <div><dt id="rPriceLabel">Current price</dt><dd id="rPrice">–</dd></div>
           <div><dt id="rRatioLabel">Cost of $1</dt><dd id="rRatio">–</dd></div>
           <div class="big"><dt>Implied return</dt><dd id="rK">–</dd></div>
         </dl>
+
+        <div class="usd" id="adrBlock" hidden>
+          <h3>Per ADR <span id="adrHeadNote"></span></h3>
+          <dl class="figures">
+            <div class="big"><dt>Intrinsic value per ADR</dt><dd id="aIV">–</dd></div>
+            <div><dt>Buy at or below</dt><dd id="aBuy">–</dd></div>
+            <div><dt>ADR price</dt><dd id="aPrice">–</dd></div>
+          </dl>
+        </div>
 
         <div class="usd" id="usdBlock" hidden>
           <h3>In US dollars <span id="usdRateNote"></span></h3>
@@ -206,7 +226,7 @@
             <div><dt>Intrinsic value</dt><dd id="uIV">–</dd></div>
             <div><dt>Per share</dt><dd id="uIVps">–</dd></div>
             <div><dt>Buy at or below</dt><dd id="uBuy">–</dd></div>
-            <div><dt>Current price</dt><dd id="uPrice">–</dd></div>
+            <div><dt id="uPriceLabel">Current price</dt><dd id="uPrice">–</dd></div>
           </dl>
         </div>
 

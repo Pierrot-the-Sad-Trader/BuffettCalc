@@ -138,7 +138,26 @@
     return { created: created, perDollar: created / retained, passes: created >= retained };
   }
 
+  /**
+   * ADRs (American Depositary Receipts) trade in US dollars and may represent
+   * a fraction or a multiple of one ordinary share.
+   *   sharesPerAdr: ordinary shares represented by one ADR (e.g. 0.5 or 2)
+   *   fxPerUsd:     units of the company's currency per 1 US dollar (1 for USD)
+   */
+  // ADR price in USD -> equivalent price per ordinary share in local currency.
+  function adrToLocalPrice(adrPriceUsd, fxPerUsd, sharesPerAdr) {
+    if (!(sharesPerAdr > 0) || !(fxPerUsd > 0) || adrPriceUsd === null || adrPriceUsd === undefined) return null;
+    return adrPriceUsd * fxPerUsd / sharesPerAdr;
+  }
+  // Local amount per ordinary share -> USD amount per ADR.
+  function perShareToAdrUsd(localPerShare, fxPerUsd, sharesPerAdr) {
+    if (!(sharesPerAdr > 0) || !(fxPerUsd > 0) || localPerShare === null || localPerShare === undefined) return null;
+    return localPerShare * sharesPerAdr / fxPerUsd;
+  }
+
   const api = {
+    adrToLocalPrice: adrToLocalPrice,
+    perShareToAdrUsd: perShareToAdrUsd,
     ownerEarnings: ownerEarnings,
     projectCoupons: projectCoupons,
     presentValue: presentValue,
