@@ -10,12 +10,47 @@
     'otherNonCash', 'maintenanceCapex', 'extraWorkingCapital',
     'growth', 'years', 'terminalGrowth', 'treasury',
     'excessCash', 'shares', 'mos', 'price', 'floor',
-    'retained', 'mvStart', 'mvEnd'
+    'retained', 'mvStart', 'mvEnd', 'fxRate'
   ];
   const checkFields = ['competence', 'highReturns', 'littleDebt', 'moat', 'management'];
-  const textFields = ['symbol', 'companyName'];
+  const textFields = ['symbol', 'companyName', 'currency'];
   // Settings: kept when loading the example or clearing.
-  const settingFields = ['autoTreasury', 'autoInflation'];
+  const settingFields = ['autoTreasury', 'autoInflation', 'autoFx'];
+
+  // Reporting currencies. Rates for the ones marked ecb update automatically;
+  // the rest need the exchange rate entered by hand.
+  const CURRENCIES = [
+    ['USD', 'US dollar'], ['EUR', 'Euro'], ['GBP', 'British pound'], ['JPY', 'Japanese yen'],
+    ['CHF', 'Swiss franc'], ['CAD', 'Canadian dollar'], ['AUD', 'Australian dollar'], ['NZD', 'New Zealand dollar'],
+    ['CNY', 'Chinese yuan'], ['HKD', 'Hong Kong dollar'], ['TWD', 'Taiwan dollar'], ['KRW', 'South Korean won'],
+    ['SGD', 'Singapore dollar'], ['INR', 'Indian rupee'], ['IDR', 'Indonesian rupiah'], ['MYR', 'Malaysian ringgit'],
+    ['PHP', 'Philippine peso'], ['THB', 'Thai baht'], ['ILS', 'Israeli shekel'], ['TRY', 'Turkish lira'],
+    ['SAR', 'Saudi riyal'], ['AED', 'UAE dirham'], ['ZAR', 'South African rand'], ['BRL', 'Brazilian real'],
+    ['MXN', 'Mexican peso'], ['CLP', 'Chilean peso'], ['SEK', 'Swedish krona'], ['NOK', 'Norwegian krone'],
+    ['DKK', 'Danish krone'], ['ISK', 'Icelandic króna'], ['PLN', 'Polish złoty'], ['CZK', 'Czech koruna'],
+    ['HUF', 'Hungarian forint'], ['RON', 'Romanian leu']
+  ];
+
+  // Latest exchange rates from data/fx.json (units of currency per 1 USD).
+  let fx = null;
+  let fxError = false;
+
+  // Currency shown in results: the reporting currency selected in the Company section.
+  let CUR = 'USD';
+  const symCache = {};
+  function curInfo(cur) {
+    cur = cur || 'USD';
+    if (!symCache[cur]) {
+      try {
+        const f = new Intl.NumberFormat('en-US', { style: 'currency', currency: cur });
+        const part = f.formatToParts(0).filter(function (p) { return p.type === 'currency'; })[0];
+        let sym = part ? part.value : cur;
+        if (/^[A-Z]{3}$/.test(sym)) sym += '\u00a0';
+        symCache[cur] = { sym: sym, dp: f.resolvedOptions().maximumFractionDigits };
+      } catch (e) { symCache[cur] = { sym: cur + '\u00a0', dp: 2 }; }
+    }
+    return symCache[cur];
+  }
 
   // Latest rates from data/rates.json, refreshed each weekday by a GitHub Action.
   let rates = null;
@@ -49,6 +84,49 @@
     }
   }
 
+  function fxText(cur, perUsd) {
+    const fmt = function (n) { return Number(n.toPrecision(5)).toLocaleString(undefined, { maximumFractionDigits: 6 }); };
+    return '1 USD = ' + fmt(perUsd) + ' ' + cur + ' · 1 ' + cur + ' = ' + fmt(1 / perUsd) + ' USD';
+  }
+
+  // Show the exchange-rate fields for non-dollar currencies and fill the rate when automatic.
+  function applyCurrency() {
+    CUR = $('currency').value || 'USD';
+    const foreign = CUR !== 'USD';
+    $('fxField').hidden = !foreign;
+    $('fxOptions').hidden = !foreign;
+    $('fxNote').hidden = !foreign;
+    $('priceCur').textContent = foreign ? CUR : '$';
+    $('rRatioLabel').textContent = 'Cost of ' + curInfo(CUR).sym + '1';
+    $('fxLabel').textContent = CUR + ' per 1 US dollar';
+    const input = $('fxRate');
+    const live = $('fxLive');
+    live.classList.remove('bad');
+    if (!foreign) { input.disabled = false; return; }
+    if (!$('autoFx').checked) {
+      input.disabled = false;
+      const v = read('fxRate');
+      live.hidden = !(v > 0);
+      if (v > 0) live.textContent = fxText(CUR, v) + ' (entered by hand).';
+      return;
+    }
+    live.hidden = false;
+    if (fx && fx.rates[CUR]) {
+      input.value = fx.rates[CUR];
+      input.disabled = true;
+      live.textContent = fxText(CUR, fx.rates[CUR]) + '. As of ' + fmtDate(fx.asOf) + ', European Central Bank.';
+    } else {
+      input.disabled = false;
+      if (fx || fxError) {
+        live.classList.add('bad');
+        live.textContent = fx ? 'No automatic rate is published for ' + CUR + '. Enter the rate by hand.'
+          : 'Could not load the latest exchange rates. Enter the rate by hand.';
+      } else {
+        live.textContent = 'Loading latest exchange rates…';
+      }
+    }
+  }
+
   function applyAutoRates() {
     applyAuto('autoTreasury', 'treasury', 'treasuryLive', rates && rates.nominal30y,
       '30-year Treasury yield: ' + (rates ? rates.nominal30y.toFixed(2) + '%.' : ''));
@@ -60,7 +138,7 @@
   // Illustrative only: made-up figures to show how the calculator works.
   const EXAMPLE = {
     symbol: 'EXAMPLE', companyName: 'Illustrative example (made-up figures)',
-    unit: 'M',
+    unit: 'M', currency: 'USD',
     netIncome: 1000, oneTimeGains: 60, oneTimeCharges: 0,
     depreciationAmortization: 300, otherNonCash: 20,
     maintenanceCapex: 260, extraWorkingCapital: 30,
@@ -80,16 +158,26 @@
   const pct = function (x) { return x === null ? null : x / 100; };
 
   function unitLabel() { return $('unit').value; }
-  function money(x) {
-    if (x === null || !Number.isFinite(x)) return '–';
+  // Business-wide amount, e.g. "€1,234M". cur and unit default to the current settings.
+  function money(x, cur, unit) {
+    if (x === null || x === undefined || !Number.isFinite(x)) return '–';
     const sign = x < 0 ? '-' : '';
     const abs = Math.abs(x);
     const digits = abs >= 100 ? 0 : abs >= 1 ? 1 : 2;
-    return sign + '$' + abs.toLocaleString(undefined, { maximumFractionDigits: digits, minimumFractionDigits: digits }) + unitLabel();
+    return sign + curInfo(cur || CUR).sym + abs.toLocaleString(undefined, { maximumFractionDigits: digits, minimumFractionDigits: digits }) +
+      (unit === undefined ? unitLabel() : unit);
   }
-  function perShare(x) {
-    if (x === null || !Number.isFinite(x)) return '–';
-    return (x < 0 ? '-$' : '$') + Math.abs(x).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  // Per-share amount, e.g. "€203.53" (no decimals for currencies such as JPY).
+  function perShare(x, cur) {
+    if (x === null || x === undefined || !Number.isFinite(x)) return '–';
+    const info = curInfo(cur || CUR);
+    const dp = Math.max(info.dp, Math.abs(x) < 1 && info.dp === 0 ? 2 : 0);
+    return (x < 0 ? '-' : '') + info.sym + Math.abs(x).toLocaleString(undefined, { minimumFractionDigits: dp, maximumFractionDigits: dp });
+  }
+  // Cost of 1 unit of value is a plain ratio; show it with the currency symbol.
+  function ratio(x, cur) {
+    if (x === null || x === undefined || !Number.isFinite(x)) return '–';
+    return curInfo(cur || CUR).sym + x.toFixed(2);
   }
   function rate(x, dp) {
     if (x === null || !Number.isFinite(x)) return '–';
@@ -108,6 +196,7 @@
 
   function compute() {
     last = null;
+    applyCurrency();
     applyAutoRates();
     save();
     const competent = $('competence').checked;
@@ -132,7 +221,7 @@
     // Retained-earnings test (independent of the rest)
     const ret = V.retainedEarningsTest(read('retained'), or0(read('mvStart')), or0(read('mvEnd')));
     $('retOut').textContent = ret && read('mvStart') !== null && read('mvEnd') !== null
-      ? '$' + ret.perDollar.toFixed(2) + (ret.passes ? '  ✓ at least $1' : '  ✗ below $1')
+      ? ratio(ret.perDollar) + (ret.passes ? '  ✓ at least ' : '  ✗ below ') + ratio(1)
       : '–';
 
     // Steps 3-5
@@ -182,7 +271,27 @@
     $('rBuy').textContent = buyPS !== null ? perShare(buyPS) : (hasShares ? 'enter margin' : '–');
     $('rPrice').textContent = price !== null ? perShare(price) : '–';
     // Cost of $1 of intrinsic value at today's price.
-    $('rRatio').textContent = hasShares && price !== null && ivPS > 0 ? perShare(price / ivPS) : '–';
+    $('rRatio').textContent = hasShares && price !== null && ivPS > 0 ? ratio(price / ivPS) : '–';
+
+    // US dollar conversion (does not affect the valuation itself).
+    const fxRate = CUR === 'USD' ? 1 : read('fxRate');
+    const fxOk = fxRate !== null && fxRate > 0;
+    const toUsd = function (v) { return fxOk && v !== null ? v / fxRate : null; };
+    const usd = CUR === 'USD' ? null : {
+      fxRate: fxOk ? fxRate : null,
+      intrinsicValue: toUsd(iv.intrinsicValue),
+      intrinsicValuePerShare: toUsd(ivPS),
+      buyAtOrBelow: toUsd(buyPS),
+      price: toUsd(price)
+    };
+    $('usdBlock').hidden = CUR === 'USD';
+    if (usd) {
+      $('usdRateNote').textContent = fxOk ? '(1 USD = ' + Number(fxRate.toPrecision(5)) + ' ' + CUR + ')' : '— enter the exchange rate';
+      $('uIV').textContent = money(usd.intrinsicValue, 'USD');
+      $('uIVps').textContent = perShare(usd.intrinsicValuePerShare, 'USD');
+      $('uBuy').textContent = perShare(usd.buyAtOrBelow, 'USD');
+      $('uPrice').textContent = perShare(usd.price, 'USD');
+    }
 
     // Step 7
     let k = null;
@@ -215,7 +324,7 @@
     if (!$('moat').checked) verdict(list, null, 'Confirm a durable competitive advantage.');
     if (!$('management').checked) verdict(list, null, 'Confirm able, honest, rational management.');
     if (ret && read('mvStart') !== null && read('mvEnd') !== null) {
-      verdict(list, ret.passes, 'Retained-earnings test: $' + ret.perDollar.toFixed(2) + ' of market value per retained dollar.');
+      verdict(list, ret.passes, 'Retained-earnings test: ' + ratio(ret.perDollar) + ' of market value per ' + ratio(1) + ' retained.');
     }
     if (iv.pvTerminal / iv.total > 0.75) {
       verdict(list, null, 'Over three quarters of the value comes after year ' + years +
@@ -240,6 +349,8 @@
         costOfDollar: hasShares && price !== null && ivPS > 0 ? price / ivPS : null,
         impliedReturn: k,
         retainedPerDollar: retReady ? ret.perDollar : null,
+        currency: CUR,
+        usd: usd,
         schedule: iv.rows.map(function (row) { return { year: row.year, ownerEarnings: row.ownerEarnings, presentValue: row.presentValue }; })
       },
       checks: buildChecks({
@@ -263,12 +374,12 @@
       { step: '8', label: 'Carries little debt', status: box('littleDebt') },
       { step: '+', label: 'Durable competitive advantage (moat)', status: box('moat') },
       { step: '+', label: 'Able, honest, rational management', status: box('management') },
-      { step: '+', label: 'Retained-earnings test ($1 kept, at least $1 of value)', status: c.ret ? yes(c.ret.passes) : 'na' }
+      { step: '+', label: 'Retained-earnings test (each unit kept creates at least one of value)', status: c.ret ? yes(c.ret.passes) : 'na' }
     ];
   }
 
   function clearResults() {
-    ['rPVx', 'rPVt', 'rCash', 'rIV', 'rIVps', 'rBuy', 'rPrice', 'rRatio', 'rK'].forEach(function (id) { $(id).textContent = '–'; });
+    ['rPVx', 'rPVt', 'rCash', 'rIV', 'rIVps', 'rBuy', 'rPrice', 'rRatio', 'rK', 'uIV', 'uIVps', 'uBuy', 'uPrice'].forEach(function (id) { $(id).textContent = '–'; });
     $('verdicts').innerHTML = '';
     document.querySelector('#schedule tbody').innerHTML = '';
     document.querySelector('#schedule tfoot').innerHTML = '';
@@ -332,6 +443,14 @@
     checkFields.concat(settingFields).forEach(function (id) { if (data[id] !== undefined) $(id).checked = !!data[id]; });
   }
 
+  function loadFx() {
+    fetch('data/fx.json', { cache: 'no-cache' })
+      .then(function (res) { if (!res.ok) throw new Error('HTTP ' + res.status); return res.json(); })
+      .then(function (data) { if (!data || !data.rates) throw new Error('bad data'); fx = data; })
+      .catch(function () { fxError = true; })
+      .then(compute);
+  }
+
   function loadRates() {
     fetch('data/rates.json', { cache: 'no-cache' })
       .then(function (res) { if (!res.ok) throw new Error('HTTP ' + res.status); return res.json(); })
@@ -386,6 +505,8 @@
     if (rates && ($('autoTreasury').checked || $('autoInflation').checked)) {
       data.ratesAsOf = rates.asOf;
     }
+    if (data.currency !== 'USD' && data.autoFx && fx && fx.rates[data.currency]) data.fxAsOf = fx.asOf;
+    if (data.currency === 'USD') data.fxRate = '';
     return data;
   }
 
@@ -411,6 +532,7 @@
       name: $('companyName').value.trim(),
       savedAt: new Date().toISOString(),
       unit: $('unit').value,
+      currency: CUR,
       inputs: snapshotInputs(),
       checks: last.checks,
       results: last.results
@@ -426,18 +548,15 @@
     renderSaved();
   }
 
-  function fmtWith(unit, kind, v) {
+  function fmtWith(unit, kind, v, cur) {
     if (v === null || v === undefined || v === '' || !Number.isFinite(Number(v))) return '–';
     const n = Number(v);
     if (kind === 'pct') return n + '%';
     if (kind === 'years') return n + (n === 1 ? ' year' : ' years');
-    if (kind === 'price') return perShare(n);
+    if (kind === 'price') return perShare(n, cur);
     if (kind === 'count') return n.toLocaleString() + unit;
-    const prev = $('unit').value;
-    $('unit').value = unit;
-    const out = money(n);
-    $('unit').value = prev;
-    return out;
+    if (kind === 'fx') return n + ' ' + cur + ' per USD';
+    return money(n, cur, unit);
   }
 
   function esc(t) {
@@ -465,16 +584,28 @@
   }
   const STALE_TAG = '<span class="stale" title="Saved more than 3 months ago. Inputs, price and rates may be out of date.">Stale</span>';
 
+  function recCurrency(rec) {
+    return rec.currency || (rec.results && rec.results.currency) || (rec.inputs && rec.inputs.currency) || 'USD';
+  }
+
   function renderRecord(rec, symbolCount) {
     const stale = isStale(rec.savedAt);
     const R = rec.results;
     const u = rec.unit;
-    const money_ = function (v) { return fmtWith(u, 'money', v); };
+    const cur = recCurrency(rec);
+    const foreign = cur !== 'USD';
+    const money_ = function (v) { return money(v, cur, u); };
+    const ps = function (v) { return perShare(v, cur); };
     const mos = mosStatus(rec);
 
-    const inputsRows = INPUT_LABELS.map(function (f) {
-      return '<tr><th>' + esc(f[1]) + '</th><td>' + esc(fmtWith(u, f[2], rec.inputs[f[0]])) + '</td></tr>';
-    }).join('');
+    const inputsRows =
+      '<tr><th>Reporting currency</th><td>' + esc(cur) + '</td></tr>' +
+      (foreign ? '<tr><th>Exchange rate</th><td>' + esc(fmtWith(u, 'fx', rec.inputs.fxRate, cur)) + '</td></tr>' +
+        '<tr><th>Exchange rate auto-filled</th><td>' + (rec.inputs.autoFx ? 'Yes' : 'No') +
+        (rec.inputs.fxAsOf ? ' (ECB, ' + esc(fmtDate(rec.inputs.fxAsOf)) + ')' : '') + '</td></tr>' : '') +
+      INPUT_LABELS.map(function (f) {
+        return '<tr><th>' + esc(f[1]) + '</th><td>' + esc(fmtWith(u, f[2], rec.inputs[f[0]], cur)) + '</td></tr>';
+      }).join('');
     const settings =
       '<tr><th>30-year Treasury yield auto-filled</th><td>' + (rec.inputs.autoTreasury ? 'Yes' : 'No') + '</td></tr>' +
       '<tr><th>Long-run growth from breakeven inflation</th><td>' + (rec.inputs.autoInflation ? 'Yes' : 'No') + '</td></tr>' +
@@ -493,13 +624,22 @@
       ['PV after year N', money_(R.pvTerminal)],
       ['Excess cash', money_(R.excessCash)],
       ['Intrinsic value', money_(R.intrinsicValue)],
-      ['Intrinsic value per share', perShare(R.intrinsicValuePerShare)],
-      ['Buy at or below', perShare(R.buyAtOrBelow)],
-      ['Share price', perShare(R.price)],
-      ['Cost of $1', perShare(R.costOfDollar)],
+      ['Intrinsic value per share', ps(R.intrinsicValuePerShare)],
+      ['Buy at or below', ps(R.buyAtOrBelow)],
+      ['Share price', ps(R.price)],
+      ['Cost of 1 of value', ratio(R.costOfDollar, cur)],
       ['Implied return', R.impliedReturn === null ? '–' : rate(R.impliedReturn)],
-      ['Market value per retained dollar', R.retainedPerDollar === null ? '–' : '$' + R.retainedPerDollar.toFixed(2)]
-    ].map(function (x) { return '<tr><th>' + x[0] + '</th><td>' + esc(x[1]) + '</td></tr>'; }).join('');
+      ['Market value per 1 retained', R.retainedPerDollar === null ? '–' : ratio(R.retainedPerDollar, cur)]
+    ].map(function (x) { return '<tr><th>' + esc(x[0]) + '</th><td>' + esc(x[1]) + '</td></tr>'; }).join('');
+
+    const U = R.usd;
+    const usdRows = foreign && U ? [
+      ['Exchange rate', U.fxRate ? '1 USD = ' + U.fxRate + ' ' + cur : 'not entered'],
+      ['Intrinsic value', money(U.intrinsicValue, 'USD', u)],
+      ['Intrinsic value per share', perShare(U.intrinsicValuePerShare, 'USD')],
+      ['Buy at or below', perShare(U.buyAtOrBelow, 'USD')],
+      ['Share price', perShare(U.price, 'USD')]
+    ].map(function (x) { return '<tr><th>' + esc(x[0]) + '</th><td>' + esc(x[1]) + '</td></tr>'; }).join('') : '';
 
     const schedule = (R.schedule || []).map(function (row) {
       return '<tr><td>' + row.year + '</td><td>' + esc(money_(row.ownerEarnings)) + '</td><td>' + esc(money_(row.presentValue)) + '</td></tr>';
@@ -507,12 +647,12 @@
 
     return '<details class="saved-item' + (stale ? ' is-stale' : '') + '" data-id="' + esc(rec.id) + '">' +
       '<summary>' +
-        '<span class="sym">' + esc(rec.symbol) + '</span>' +
+        '<span class="sym">' + esc(rec.symbol) + '<span class="cur" title="Reporting currency">' + esc(curInfo(cur).sym.trim()) + '</span></span>' +
         '<span class="co">' + esc(rec.name || '—') + '</span>' +
         '<span class="dt" data-label="Date">' + esc(fmtDateTime(rec.savedAt)) + (stale ? ' ' + STALE_TAG : '') + '</span>' +
-        '<span class="n" data-label="Value / share">' + esc(perShare(R.intrinsicValuePerShare)) + '</span>' +
-        '<span class="n" data-label="Price">' + esc(perShare(R.price)) + '</span>' +
-        '<span class="n" data-label="Cost of $1">' + esc(perShare(R.costOfDollar)) + '</span>' +
+        '<span class="n" data-label="Value / share">' + esc(ps(R.intrinsicValuePerShare)) + '</span>' +
+        '<span class="n" data-label="Price">' + esc(ps(R.price)) + '</span>' +
+        '<span class="n" data-label="Cost of 1">' + esc(ratio(R.costOfDollar, cur)) + '</span>' +
         '<span class="n" data-label="Implied return">' + esc(R.impliedReturn === null ? '–' : rate(R.impliedReturn)) + '</span>' +
         '<span class="pill ' + mos + '" data-label="Margin of safety">' + STATUS_TEXT[mos] + '</span>' +
       '</summary>' +
@@ -528,7 +668,8 @@
         '<div class="detail-grid">' +
           '<section><h3>Inputs used</h3><table class="kv">' + inputsRows + settings + '</table></section>' +
           '<section><h3>Pass / fail</h3><ul class="checks">' + checks + '</ul>' +
-            '<h3>Results</h3><table class="kv">' + results + '</table></section>' +
+            '<h3>Results' + (foreign ? ' (' + esc(cur) + ')' : '') + '</h3><table class="kv">' + results + '</table>' +
+            (usdRows ? '<h3>In US dollars</h3><table class="kv">' + usdRows + '</table>' : '') + '</section>' +
           '<section><h3>Coupon schedule</h3><table class="kv sched"><thead><tr><th>Year</th><th>Owner earnings</th><th>Present value</th></tr></thead><tbody>' + schedule + '</tbody></table></section>' +
         '</div>' +
       '</div>' +
@@ -560,13 +701,16 @@
     const rec = readSaved().filter(function (x) { return x.id === id; })[0];
     if (!rec) return;
     load(rec.inputs);
+    $('currency').value = recCurrency(rec);
+    if (!$('currency').value) $('currency').value = 'USD';
+    $('autoFx').checked = false;
     // Use the saved rates, not today's: turn the auto-update settings off.
     $('autoTreasury').checked = false;
     $('autoInflation').checked = false;
     const banner = $('loadedBanner');
     banner.hidden = false;
     banner.textContent = 'Loaded ' + rec.symbol + (rec.name ? ' (' + rec.name + ')' : '') + ', saved ' + fmtDateTime(rec.savedAt) +
-      '. Automatic rates are off so the saved figures are used; tick them in steps 3 and 4 for today’s rates.';
+      '. Automatic rates are off so the saved figures are used; tick them again for today’s rates.';
     $('saveMsg').textContent = '';
     compute();
     showTab('calc');
@@ -626,6 +770,9 @@
   }
 
   function init() {
+    $('currency').innerHTML = CURRENCIES.map(function (c) {
+      return '<option value="' + c[0] + '">' + c[0] + ' — ' + c[1] + '</option>';
+    }).join('');
     let stored = null;
     try { stored = JSON.parse(localStorage.getItem(STORE)); } catch (e) { stored = null; }
     load(stored || EXAMPLE);
@@ -633,17 +780,22 @@
     $('calc').addEventListener('input', compute);
     $('calc').addEventListener('change', compute);
     $('unit').addEventListener('change', compute);
+    // A rate belongs to one currency: clear it when the currency changes.
+    $('currency').addEventListener('change', function () { $('fxRate').value = ''; compute(); });
     $('loadExample').addEventListener('click', function () { load(EXAMPLE); $('loadedBanner').hidden = true; compute(); });
     $('clearAll').addEventListener('click', function () {
       numberFields.concat(textFields).forEach(function (id) { $(id).value = ''; });
+      $('currency').value = 'USD';
       $('loadedBanner').hidden = true;
       checkFields.forEach(function (id) { $(id).checked = false; });
       $('years').value = 10;
       $('floor').value = 10;
       compute();
     });
+    if (!$('currency').value) $('currency').value = 'USD';
     compute();
     loadRates();
+    loadFx();
     initSaved();
   }
 

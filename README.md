@@ -47,6 +47,20 @@ Saved valuations are kept only in this browser's local storage
 (`buffettcalc:saved:v1`); nothing is sent anywhere. Clearing site data, or
 using another browser or device, means they won't be there.
 
+## Currencies
+
+Pick the company's **reporting currency** in the Company section (US dollar by
+default). Enter every amount and the share price in that currency. All results
+are shown in it, so exchange-rate moves don't change the valuation, and a
+**US dollar** conversion (intrinsic value, per share, buy-at-or-below price
+and current price) appears underneath.
+
+For a non-dollar currency, the exchange rate (units per 1 USD) can update
+automatically from the European Central Bank's daily reference rates, or be
+typed by hand. Currencies the ECB doesn't publish (e.g. TWD, SAR, AED, CLP)
+need the rate entered by hand. Saved valuations keep the currency and rate
+used, show the currency on each row, and include the dollar figures.
+
 ## Live rates
 
 Two settings, both on by default, can be ticked off to type figures by hand:
@@ -55,12 +69,15 @@ Two settings, both on by default, can be ticked off to type figures by hand:
 - **Step 3:** tie **long-run growth** to inflation using **30-year breakeven
   inflation** = 30-year Treasury yield − 30-year TIPS (real) yield.
 
-Both come from `data/rates.json`, which the `Update Treasury rates` GitHub
-Action (`.github/workflows/update-rates.yml`) refreshes each weekday from the
-U.S. Treasury's daily par yield curve and par real yield curve. The Treasury
+Both come from `data/rates.json`, which the `Update Treasury and exchange
+rates` GitHub Action (`.github/workflows/update-rates.yml`) refreshes each
+weekday from the U.S. Treasury's daily par yield curve and par real yield
+curve. The same Action writes `data/fx.json` from the ECB reference rates
+(`scripts/update-fx.mjs`). The Treasury
 site doesn't let browsers read its data from other sites, so the page reads
-this copy instead. To refresh by hand, use **Actions → Update Treasury rates →
-Run workflow**, or run `node scripts/update-rates.mjs` locally.
+this copy instead. To refresh by hand, use **Actions → Update Treasury and exchange rates →
+Run workflow**, or run `node scripts/update-rates.mjs` and
+`node scripts/update-fx.mjs` locally.
 
 **App choice:** for the implied return, the excess cash is netted from the
 price, because the price buys the cash as well as the coupons.

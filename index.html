@@ -43,7 +43,17 @@
         <div class="grid">
           <label>Symbol<input type="text" id="symbol" maxlength="12" spellcheck="false" autocapitalize="characters" placeholder="e.g. KO"></label>
           <label class="span2">Company name<input type="text" id="companyName" maxlength="120" placeholder="e.g. The Coca-Cola Company"></label>
+          <label>Reporting currency<select id="currency"></select></label>
+          <label id="fxField" hidden><span id="fxLabel">Exchange rate</span><input type="number" step="any" min="0" id="fxRate"></label>
         </div>
+        <div id="fxOptions" hidden>
+          <label class="check toggle">
+            <input type="checkbox" id="autoFx" checked>
+            <span>Update the exchange rate automatically (European Central Bank daily reference rate).</span>
+          </label>
+          <p class="live" id="fxLive" hidden></p>
+        </div>
+        <p class="why fx-note" id="fxNote" hidden>Enter every amount and the share price in this currency. Results are shown in this currency, with a US dollar conversion underneath. The exchange rate does not change the valuation.</p>
       </section>
 
       <!-- Step 1 -->
@@ -129,7 +139,7 @@
         <p class="why">Buy only at a meaningful discount to intrinsic value, because the estimate can be wrong. Buffett has not fixed a single percentage, so choose your own.</p>
         <div class="grid">
           <label>Margin of safety, %<input type="number" step="any" min="0" max="99" id="mos"></label>
-          <label>Current share price, $<input type="number" step="any" id="price"></label>
+          <label><span>Current share price, <span id="priceCur">$</span></span><input type="number" step="any" id="price"></label>
         </div>
       </section>
 
@@ -186,9 +196,19 @@
           <div class="big"><dt>Per share</dt><dd id="rIVps">–</dd></div>
           <div><dt>Buy at or below</dt><dd id="rBuy">–</dd></div>
           <div><dt>Current price</dt><dd id="rPrice">–</dd></div>
-          <div><dt>Cost of $1</dt><dd id="rRatio">–</dd></div>
+          <div><dt id="rRatioLabel">Cost of $1</dt><dd id="rRatio">–</dd></div>
           <div class="big"><dt>Implied return</dt><dd id="rK">–</dd></div>
         </dl>
+
+        <div class="usd" id="usdBlock" hidden>
+          <h3>In US dollars <span id="usdRateNote"></span></h3>
+          <dl class="figures">
+            <div><dt>Intrinsic value</dt><dd id="uIV">–</dd></div>
+            <div><dt>Per share</dt><dd id="uIVps">–</dd></div>
+            <div><dt>Buy at or below</dt><dd id="uBuy">–</dd></div>
+            <div><dt>Current price</dt><dd id="uPrice">–</dd></div>
+          </dl>
+        </div>
 
         <ul class="verdicts" id="verdicts"></ul>
 
@@ -248,7 +268,7 @@ implied return = the rate k that makes the same cash flows equal today's price;
       <p class="saved-note">Saved only in this browser.</p>
     </div>
     <div class="saved-cols" aria-hidden="true">
-      <span>Symbol</span><span>Company</span><span>Date</span><span>Value / share</span><span>Price</span><span>Cost of $1</span><span>Implied return</span><span>Margin of safety</span>
+      <span>Symbol</span><span>Company</span><span>Date</span><span>Value / share</span><span>Price</span><span>Cost of 1</span><span>Implied return</span><span>Margin of safety</span>
     </div>
     <div id="savedList"></div>
     <p class="empty" id="savedEmpty" hidden></p>
