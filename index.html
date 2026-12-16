@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Buffett Valuation Calculator</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="masthead">
+    <div class="wrap">
+      <h1>Buffett Valuation Calculator</h1>
+      <p class="lede">This calculator values a business as the cash it will hand its owners from now until judgment day, discounted back to today. It follows only the method in
+        <a href="docs/buffett-valuation-process.md">Buffett's valuation process</a>.</p>
+      <div class="toolbar">
+        <label class="units">Money unit
+          <select id="unit">
+            <option value="M" selected>millions</option>
+            <option value="B">billions</option>
+            <option value="K">thousands</option>
+            <option value="">units</option>
+          </select>
+        </label>
+        <button type="button" id="loadExample" class="ghost">Load example figures</button>
+        <button type="button" id="clearAll" class="ghost">Clear</button>
+      </div>
+      <p class="hint">Business-wide amounts use the unit above. Shares use the same unit, so value per share comes out in dollars.</p>
+    </div>
+  </header>
+
+  <main class="wrap layout">
+    <form id="calc" class="steps" autocomplete="off" novalidate>
+
+      <!-- Step 1 -->
+      <section class="step" id="s1">
+        <h2><span class="num">1</span> Stay inside the circle of competence</h2>
+        <p class="why">Value only a business you understand well enough to estimate its cash flows years ahead. "Too hard" is an acceptable answer.</p>
+        <label class="check">
+          <input type="checkbox" id="competence">
+          <span>I understand this business well enough to estimate its cash flows years ahead.</span>
+        </label>
+      </section>
+
+      <!-- Step 2 -->
+      <section class="step" id="s2">
+        <h2><span class="num">2</span> Measure owner earnings <small>1986 letter</small></h2>
+        <div class="grid">
+          <label>Reported net income<input type="number" step="any" id="netIncome"></label>
+          <label>One-time gains to remove<input type="number" step="any" id="oneTimeGains" placeholder="0"></label>
+          <label>One-time charges to add back<input type="number" step="any" id="oneTimeCharges" placeholder="0"></label>
+          <label>Depreciation, depletion &amp; amortization<input type="number" step="any" id="depreciationAmortization"></label>
+          <label>Other non-cash charges<input type="number" step="any" id="otherNonCash" placeholder="0"></label>
+          <label>Maintenance capex (estimate)<input type="number" step="any" id="maintenanceCapex"></label>
+          <label>Additional working capital needed<input type="number" step="any" id="extraWorkingCapital" placeholder="0"></label>
+        </div>
+        <ul class="notes">
+          <li>Maintenance capex is an estimate. It is not total capex, and it is not automatically equal to depreciation.</li>
+          <li>Stock-based compensation is a real expense. Do not add it back, and keep it out of "other non-cash charges".</li>
+        </ul>
+        <div class="readout">
+          <span>Owner earnings</span>
+          <strong id="oeOut">–</strong>
+        </div>
+      </section>
+
+      <!-- Step 3 -->
+      <section class="step" id="s3">
+        <h2><span class="num">3</span> Estimate the coupons</h2>
+        <p class="why">Project growth over the coming years, then a modest rate afterward. Guess low rather than high.</p>
+        <div class="grid">
+          <label>Explicit growth rate, % a year<input type="number" step="any" id="growth"></label>
+          <label>Explicit growth period, years <em class="conv">Convention</em><input type="number" step="1" min="1" max="50" id="years" value="10"></label>
+          <label>Long-run growth after that, % <em class="conv">Convention</em><input type="number" step="any" id="terminalGrowth"></label>
+        </div>
+        <ul class="notes">
+          <li><em class="conv">Convention</em> 5 to 10 year explicit period (often 10), then growth at roughly the inflation rate forever.</li>
+        </ul>
+        <p class="warn" id="yearsWarn" hidden>This period is outside the usual 5 to 10 years.</p>
+      </section>
+
+      <!-- Step 4 -->
+      <section class="step" id="s4">
+        <h2><span class="num">4</span> Discount at the long-term US Treasury rate</h2>
+        <p class="why">Use the risk-free long bond rate and add no risk premium. Handle risk by refusing to value what you can't predict, not by raising the rate.</p>
+        <div class="grid">
+          <label>Long-term US Treasury yield, %<input type="number" step="any" id="treasury"></label>
+        </div>
+      </section>
+
+      <!-- Step 5 -->
+      <section class="step" id="s5">
+        <h2><span class="num">5</span> Add excess cash</h2>
+        <p class="why">Add cash beyond what the business needs. Debt is not subtracted, because interest is already deducted in reported earnings. Leverage is judged in step 8.</p>
+        <div class="grid">
+          <label>Excess cash<input type="number" step="any" id="excessCash" placeholder="0"></label>
+          <label>Shares outstanding<input type="number" step="any" id="shares"></label>
+        </div>
+      </section>
+
+      <!-- Step 6 -->
+      <section class="step" id="s6">
+        <h2><span class="num">6</span> Demand a margin of safety</h2>
+        <p class="why">Buy only at a meaningful discount to intrinsic value, because the estimate can be wrong. Buffett has not fixed a single percentage, so choose your own.</p>
+        <div class="grid">
+          <label>Margin of safety, %<input type="number" step="any" min="0" max="99" id="mos"></label>
+          <label>Current share price, $<input type="number" step="any" id="price"></label>
+        </div>
+      </section>
+
+      <!-- Step 7 -->
+      <section class="step" id="s7">
+        <h2><span class="num">7</span> Check the return the price implies</h2>
+        <p class="why">At today's price, what annual return do the projected owner earnings deliver? This is the business's "yield to maturity". Compare it with the Treasury yield and a floor of roughly 10%.</p>
+        <div class="grid">
+          <label>Minimum acceptable return, %<input type="number" step="any" id="floor" value="10"></label>
+        </div>
+        <ul class="notes">
+          <li>He has described roughly 10% as a floor (around the 2003 meeting), and wants a meaningful margin over the long bond rate.</li>
+          <li>The price also buys the excess cash, so the cash is netted from the price before solving for the return.</li>
+        </ul>
+      </section>
+
+      <!-- Step 8 -->
+      <section class="step" id="s8">
+        <h2><span class="num">8</span> Check balance-sheet strength</h2>
+        <p class="why">Prefer businesses that earn high returns on capital with little debt. Heavy borrowing makes the owner-earnings estimate fragile whatever the discount rate.</p>
+        <label class="check"><input type="checkbox" id="highReturns"><span>Earns high returns on capital</span></label>
+        <label class="check"><input type="checkbox" id="littleDebt"><span>Carries little debt</span></label>
+      </section>
+
+      <!-- Beyond the arithmetic -->
+      <section class="step" id="s9">
+        <h2><span class="num">+</span> Beyond the arithmetic</h2>
+        <label class="check"><input type="checkbox" id="moat"><span><b>Durable competitive advantage (moat):</b> the main reason earnings stay predictable.</span></label>
+        <label class="check"><input type="checkbox" id="management"><span><b>Management</b> is able, honest, and rational in how it allocates capital.</span></label>
+
+        <h3>Retained-earnings test</h3>
+        <p class="why">Each dollar kept in the business should create at least a dollar of market value over time.</p>
+        <div class="grid">
+          <label>Earnings retained over the period<input type="number" step="any" id="retained"></label>
+          <label>Market value at start<input type="number" step="any" id="mvStart"></label>
+          <label>Market value at end<input type="number" step="any" id="mvEnd"></label>
+        </div>
+        <div class="readout"><span>Market value per retained dollar</span><strong id="retOut">–</strong></div>
+      </section>
+    </form>
+
+    <aside class="results" aria-live="polite">
+      <div class="panel" id="resultsPanel">
+        <h2>Result</h2>
+        <p class="gate" id="gateMsg" hidden>Outside your circle of competence. "Too hard" is an acceptable answer: move on.</p>
+        <p class="err" id="errMsg" hidden></p>
+
+        <dl class="figures">
+          <div><dt>Owner earnings today</dt><dd id="rOE">–</dd></div>
+          <div><dt>PV of years 1–N</dt><dd id="rPVx">–</dd></div>
+          <div><dt>PV after year N</dt><dd id="rPVt">–</dd></div>
+          <div><dt>Excess cash</dt><dd id="rCash">–</dd></div>
+          <div class="big"><dt>Intrinsic value</dt><dd id="rIV">–</dd></div>
+          <div class="big"><dt>Per share</dt><dd id="rIVps">–</dd></div>
+          <div><dt>Buy at or below</dt><dd id="rBuy">–</dd></div>
+          <div><dt>Current price</dt><dd id="rPrice">–</dd></div>
+          <div><dt>Price / intrinsic value</dt><dd id="rRatio">–</dd></div>
+          <div class="big"><dt>Implied return</dt><dd id="rK">–</dd></div>
+        </dl>
+
+        <ul class="verdicts" id="verdicts"></ul>
+      </div>
+    </aside>
+
+    <section class="wide">
+      <h2>Coupon schedule</h2>
+      <div class="tablewrap">
+        <table id="schedule">
+          <thead><tr><th>Year</th><th>Owner earnings</th><th>Discount factor</th><th>Present value</th></tr></thead>
+          <tbody></tbody>
+          <tfoot></tfoot>
+        </table>
+      </div>
+
+      <h2>Roughly right, not precisely wrong</h2>
+      <p class="why">"It is better to be roughly right than precisely wrong." If the value only works with exact inputs, it isn't a bargain. This grid shows value per share when the growth guess and Treasury rate move. Cells at or above today's price are marked.</p>
+      <div class="tablewrap">
+        <table id="sens"></table>
+      </div>
+
+      <h2>Formula</h2>
+      <pre class="formula">owner earnings (OE) = net income + D&amp;A and other non-cash charges
+                      - maintenance capex - extra working capital needed
+                      (one-time items removed; stock pay not added back)
+
+intrinsic value = sum over t = 1..N of OE_t / (1 + r)^t
+                + [OE_N * (1 + g) / (r - g)] / (1 + r)^N
+                + excess cash
+
+r = long-term US Treasury yield (no risk premium)
+g = long-run growth after year N (about inflation)            [Convention]
+N = explicit growth period, often 10 years                    [Convention]
+
+buy only if price &lt;= intrinsic value * (1 - margin of safety)
+
+implied return = the rate k that makes the same cash flows equal today's price;
+                 compare k with the Treasury yield and a ~10% floor</pre>
+    </section>
+  </main>
+
+  <footer class="wrap foot">
+    <p>Sources: Berkshire Hathaway shareholder letters (1986, 1992, 2000) and annual meeting remarks, as summarized in <a href="docs/buffett-valuation-process.md">the method document</a>. Not investment advice.</p>
+  </footer>
+
+  <script src="valuation.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
