@@ -47,6 +47,21 @@ Saved valuations are kept only in this browser's local storage
 (`buffettcalc:saved:v1`); nothing is sent anywhere. Clearing site data, or
 using another browser or device, means they won't be there.
 
+## Data: export and import
+
+The **Data** tab downloads every saved valuation as a JSON file
+(`buffettcalc-valuations-YYYY-MM-DD.json`) and loads one back in.
+
+- **Overwrite** replaces all saved valuations with the file (asks first).
+- **Append** adds the file's valuations. Exact copies of ones already saved are
+  skipped. If a symbol is both saved and in the file, you choose per symbol:
+  **keep existing**, **keep imported** (replaces the saved ones for that
+  symbol), or **keep both**, which adds the imported ones under a numbered
+  symbol such as `KO-2`. "Set all to" applies one choice to every symbol.
+
+Entries in a file that aren't saved valuations from this calculator are
+skipped and counted.
+
 ## Currencies
 
 Pick the company's **reporting currency** in the Company section (US dollar by

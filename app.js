@@ -791,17 +791,248 @@
     renderSaved();
   }
 
+  const TABS = { calc: 'tabCalc', saved: 'tabSaved', data: 'tabData' };
+  function tabFromHash() { return location.hash === '#saved' ? 'saved' : location.hash === '#data' ? 'data' : 'calc'; }
+
   function showTab(tab) {
-    const saved = tab === 'saved';
-    $('calcView').hidden = saved;
-    $('calcToolbar').hidden = saved;
-    $('calcHint').hidden = saved;
-    $('savedView').hidden = !saved;
-    $('tabCalc').setAttribute('aria-selected', String(!saved));
-    $('tabSaved').setAttribute('aria-selected', String(saved));
-    if (saved) renderSaved();
-    const hash = saved ? '#saved' : '';
+    const calc = tab === 'calc';
+    $('calcView').hidden = !calc;
+    $('calcToolbar').hidden = !calc;
+    $('calcHint').hidden = !calc;
+    $('savedView').hidden = tab !== 'saved';
+    $('dataView').hidden = tab !== 'data';
+    Object.keys(TABS).forEach(function (t) { $(TABS[t]).setAttribute('aria-selected', String(t === tab)); });
+    if (tab === 'saved') renderSaved();
+    if (tab === 'data') renderDataTab();
+    const hash = calc ? '' : '#' + tab;
     if (location.hash !== hash) history.replaceState(null, '', hash || location.pathname + location.search);
+  }
+
+  /* ---------- Data: export and import JSON ---------- */
+
+  let pendingImport = null;   // { records, invalid, fileName }
+  let pendingAppend = null;   // { existing, additions, conflicts, duplicates }
+
+  function plural(n, word) { return n + ' ' + word + (n === 1 ? '' : 's'); }
+
+  function renderDataTab() {
+    const n = readSaved().length;
+    $('exportBtn').textContent = n ? 'Download JSON (' + plural(n, 'valuation') + ')' : 'Download JSON';
+    $('exportBtn').disabled = n === 0;
+    if (!n) { $('exportMsg').className = 'data-msg'; $('exportMsg').textContent = 'There are no saved valuations to export yet.'; }
+    else if ($('exportMsg').textContent.indexOf('no saved') !== -1) $('exportMsg').textContent = '';
+  }
+
+  function setMsg(id, text, bad) {
+    const el = $(id);
+    el.className = 'data-msg' + (bad ? ' bad' : text ? ' good' : '');
+    el.textContent = text;
+  }
+
+  function exportJson() {
+    const list = readSaved();
+    if (!list.length) return;
+    const data = { app: 'buffettcalc', format: 1, exportedAt: new Date().toISOString(), count: list.length, valuations: list };
+    const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'buffettcalc-valuations-' + new Date().toISOString().slice(0, 10) + '.json';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+    setMsg('exportMsg', 'Downloaded ' + plural(list.length, 'valuation') + ' as ' + a.download + '.');
+  }
+
+  // Keep only records that look like saved valuations from this app.
+  function cleanRecord(r) {
+    if (!r || typeof r !== 'object') return null;
+    if (typeof r.symbol !== 'string' || !r.symbol.trim()) return null;
+    if (typeof r.savedAt !== 'string' || isNaN(Date.parse(r.savedAt))) return null;
+    if (!r.results || typeof r.results !== 'object' || !r.inputs || typeof r.inputs !== 'object' || !Array.isArray(r.checks)) return null;
+    const out = JSON.parse(JSON.stringify(r));
+    out.symbol = r.symbol.trim().toUpperCase().slice(0, 16);
+    out.name = typeof r.name === 'string' ? r.name : '';
+    out.id = typeof r.id === 'string' && r.id ? r.id : newId();
+    return out;
+  }
+  function newId() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 7); }
+
+  function readImportFile(file) {
+    pendingImport = null;
+    hideConflicts();
+    $('importBtn').disabled = true;
+    $('importModeBox').disabled = true;
+    $('importFileName').textContent = file ? file.name : 'No file chosen';
+    if (!file) { setMsg('importInfo', ''); return; }
+    const reader = new FileReader();
+    reader.onload = function () {
+      let data;
+      try { data = JSON.parse(reader.result); }
+      catch (e) { setMsg('importInfo', 'This file is not valid JSON.', true); return; }
+      const list = Array.isArray(data) ? data : data && Array.isArray(data.valuations) ? data.valuations : null;
+      if (!list) { setMsg('importInfo', 'This file does not contain saved valuations from this calculator.', true); return; }
+      const records = list.map(cleanRecord).filter(Boolean);
+      const invalid = list.length - records.length;
+      if (!records.length) { setMsg('importInfo', 'No usable valuations were found in this file.', true); return; }
+      const symbols = {};
+      records.forEach(function (r) { symbols[r.symbol] = true; });
+      pendingImport = { records: records, invalid: invalid, fileName: file.name };
+      setMsg('importInfo', 'Found ' + plural(records.length, 'valuation') + ' for ' + plural(Object.keys(symbols).length, 'symbol') +
+        (invalid ? ' (' + plural(invalid, 'entry') + ' skipped because ' + (invalid === 1 ? 'it isn\u2019t' : 'they aren\u2019t') + ' a saved valuation)' : '') + '.');
+      $('importBtn').disabled = false;
+      $('importModeBox').disabled = false;
+    };
+    reader.onerror = function () { setMsg('importInfo', 'Could not read this file.', true); };
+    reader.readAsText(file);
+  }
+
+  function finishImport(list, summary) {
+    if (!writeSaved(list)) { setMsg('importInfo', 'Could not save: this browser is not allowing local storage.', true); return; }
+    pendingImport = null;
+    pendingAppend = null;
+    hideConflicts();
+    $('importFile').value = '';
+    $('importFileName').textContent = 'No file chosen';
+    $('importBtn').disabled = true;
+    $('importModeBox').disabled = true;
+    setMsg('importInfo', summary);
+    renderSaved();
+    renderDataTab();
+  }
+
+  function runImport() {
+    if (!pendingImport) return;
+    const mode = document.querySelector('input[name=importMode]:checked').value;
+    const incoming = pendingImport.records;
+    const existing = readSaved();
+
+    if (mode === 'overwrite') {
+      if (existing.length && !window.confirm('Replace all ' + plural(existing.length, 'saved valuation') + ' with ' +
+          plural(incoming.length, 'valuation') + ' from ' + pendingImport.fileName + '? This cannot be undone.')) return;
+      finishImport(incoming.slice(), 'Replaced saved valuations with ' + plural(incoming.length, 'valuation') + ' from ' + pendingImport.fileName + '.');
+      return;
+    }
+
+    // Append. Exact copies of a saved valuation (same id and content) are skipped.
+    const byId = {};
+    existing.forEach(function (r) { byId[r.id] = JSON.stringify(r); });
+    let duplicates = 0;
+    const fresh = [];
+    incoming.forEach(function (r) {
+      if (byId[r.id] !== undefined) {
+        if (byId[r.id] === JSON.stringify(r)) { duplicates++; return; }
+        r = Object.assign({}, r, { id: newId() });
+      }
+      fresh.push(r);
+    });
+
+    const savedSymbols = {};
+    existing.forEach(function (r) { savedSymbols[r.symbol] = true; });
+    const conflicts = {};
+    const additions = [];
+    fresh.forEach(function (r) {
+      if (savedSymbols[r.symbol]) (conflicts[r.symbol] = conflicts[r.symbol] || []).push(r);
+      else additions.push(r);
+    });
+
+    pendingAppend = { existing: existing, additions: additions, conflicts: conflicts, duplicates: duplicates };
+    if (!Object.keys(conflicts).length) { applyAppend({}); return; }
+    renderConflicts();
+  }
+
+  function latest(list) {
+    return list.slice().sort(function (a, b) { return a.savedAt < b.savedAt ? 1 : -1; })[0];
+  }
+  function headline(rec) {
+    const R = rec.results;
+    if (R.adr) return perShare(R.adr.intrinsicValuePerAdr, 'USD') + ' per ADR';
+    return perShare(R.intrinsicValuePerShare, recCurrency(rec)) + ' per share';
+  }
+  function sideSummary(list) {
+    const l = latest(list);
+    return '<b>' + plural(list.length, 'valuation') + '</b><br><span class="muted">Latest ' + esc(fmtDateTime(l.savedAt)) +
+      '<br>' + esc(headline(l)) + (l.name ? '<br>' + esc(l.name) : '') + '</span>';
+  }
+
+  function renderConflicts() {
+    const P = pendingAppend;
+    const symbols = Object.keys(P.conflicts).sort();
+    let html = '<thead><tr><th>Symbol</th><th>Saved now</th><th>In the file</th><th>Keep</th></tr></thead><tbody>';
+    symbols.forEach(function (sym, i) {
+      const mine = P.existing.filter(function (r) { return r.symbol === sym; });
+      html += '<tr><th class="sym">' + esc(sym) + '</th><td>' + sideSummary(mine) + '</td><td>' + sideSummary(P.conflicts[sym]) + '</td><td class="choice">' +
+        ['existing', 'imported', 'both'].map(function (v) {
+          const label = { existing: 'Keep existing', imported: 'Keep imported', both: 'Keep both (as ' + uniqueSymbol(sym, P) + ')' }[v];
+          return '<label class="check"><input type="radio" name="c' + i + '" value="' + v + '" data-sym="' + esc(sym) + '"' + (v === 'both' ? ' checked' : '') + '><span>' + esc(label) + '</span></label>';
+        }).join('') + '</td></tr>';
+    });
+    $('conflictTable').innerHTML = html + '</tbody>';
+    $('conflicts').hidden = false;
+    setMsg('importInfo', plural(symbols.length, 'symbol') + ' in the file ' + (symbols.length === 1 ? 'is' : 'are') + ' already saved. Choose what to keep below.');
+    $('conflicts').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+
+  // First free name SYMBOL-2, SYMBOL-3, ... not used by saved, incoming or already-chosen symbols.
+  function uniqueSymbol(sym, P, taken) {
+    const used = {};
+    P.existing.concat(P.additions).forEach(function (r) { used[r.symbol] = true; });
+    Object.keys(P.conflicts).forEach(function (s2) { used[s2] = true; });
+    Object.keys(taken || {}).forEach(function (s2) { used[s2] = true; });
+    let n = 2;
+    while (used[sym + '-' + n]) n++;
+    return sym + '-' + n;
+  }
+
+  function hideConflicts() { $('conflicts').hidden = true; $('conflictTable').innerHTML = ''; }
+
+  function applyAppend(choices) {
+    const P = pendingAppend;
+    let kept = P.existing.slice();
+    let added = P.additions.slice();
+    let renamed = 0, replaced = 0, skipped = 0;
+    const taken = {};
+    Object.keys(P.conflicts).forEach(function (sym) {
+      const imp = P.conflicts[sym];
+      const choice = choices[sym] || 'both';
+      if (choice === 'existing') { skipped += imp.length; return; }
+      if (choice === 'imported') {
+        replaced += kept.filter(function (r) { return r.symbol === sym; }).length;
+        kept = kept.filter(function (r) { return r.symbol !== sym; });
+        added = added.concat(imp);
+        return;
+      }
+      const name = uniqueSymbol(sym, P, taken);
+      taken[name] = true;
+      renamed += imp.length;
+      added = added.concat(imp.map(function (r) { return Object.assign({}, r, { symbol: name }); }));
+    });
+    const parts = ['Added ' + plural(added.length, 'valuation') + ' from ' + pendingImport.fileName];
+    if (renamed) parts.push(plural(renamed, 'valuation') + ' kept under a numbered symbol');
+    if (replaced) parts.push(plural(replaced, 'saved valuation') + ' replaced');
+    if (skipped) parts.push(plural(skipped, 'imported valuation') + ' not added (kept existing)');
+    if (P.duplicates) parts.push((P.duplicates === 1 ? '1 exact copy' : P.duplicates + ' exact copies') + ' of saved valuations skipped');
+    finishImport(kept.concat(added), parts.join('; ') + '.');
+  }
+
+  function initData() {
+    $('exportBtn').addEventListener('click', exportJson);
+    $('importFile').addEventListener('change', function () { readImportFile(this.files[0]); });
+    $('importBtn').addEventListener('click', runImport);
+    $('conflictCancel').addEventListener('click', function () {
+      pendingAppend = null; hideConflicts(); setMsg('importInfo', 'Import cancelled. Nothing was changed.');
+    });
+    $('conflictApply').addEventListener('click', function () {
+      const choices = {};
+      document.querySelectorAll('#conflictTable input[type=radio]:checked').forEach(function (r) { choices[r.dataset.sym] = r.value; });
+      applyAppend(choices);
+    });
+    document.querySelectorAll('#conflicts [data-bulk]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        document.querySelectorAll('#conflictTable input[value="' + b.dataset.bulk + '"]').forEach(function (r) { r.checked = true; });
+      });
+    });
   }
 
   function initSaved() {
@@ -811,6 +1042,8 @@
     $('calc').addEventListener('input', function () { $('saveMsg').textContent = ''; });
     $('tabCalc').addEventListener('click', function () { showTab('calc'); });
     $('tabSaved').addEventListener('click', function () { showTab('saved'); });
+    $('tabData').addEventListener('click', function () { showTab('data'); });
+    initData();
     $('savedList').addEventListener('click', function (e) {
       const btn = e.target.closest('button[data-act]');
       if (!btn) return;
@@ -822,9 +1055,9 @@
         if (rec) deleteCompany(rec.symbol);
       }
     });
-    window.addEventListener('hashchange', function () { showTab(location.hash === '#saved' ? 'saved' : 'calc'); });
+    window.addEventListener('hashchange', function () { showTab(tabFromHash()); });
     renderSaved();
-    showTab(location.hash === '#saved' ? 'saved' : 'calc');
+    showTab(tabFromHash());
   }
 
   function init() {

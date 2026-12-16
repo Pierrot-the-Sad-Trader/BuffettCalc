@@ -15,6 +15,7 @@
       <nav class="tabs" role="tablist">
         <button type="button" role="tab" id="tabCalc" data-tab="calc" aria-selected="true">Calculator</button>
         <button type="button" role="tab" id="tabSaved" data-tab="saved" aria-selected="false">Saved valuations <span class="count" id="savedCount"></span></button>
+        <button type="button" role="tab" id="tabData" data-tab="data" aria-selected="false">Data</button>
       </nav>
       <div class="toolbar" id="calcToolbar">
         <label class="units">Money unit
@@ -292,6 +293,53 @@ implied return = the rate k that makes the same cash flows equal today's price;
     </div>
     <div id="savedList"></div>
     <p class="empty" id="savedEmpty" hidden></p>
+  </main>
+
+  <main class="wrap" id="dataView" hidden>
+    <div class="data-grid">
+      <section class="card">
+        <h2>Export</h2>
+        <p class="why">Download every saved valuation as a JSON file, to keep as a backup or to move to another browser or device.</p>
+        <button type="button" id="exportBtn" class="primary">Download JSON</button>
+        <p class="data-msg" id="exportMsg" role="status"></p>
+      </section>
+
+      <section class="card">
+        <h2>Import</h2>
+        <p class="why">Load a JSON file exported from this calculator.</p>
+        <label class="file-pick">
+          <input type="file" id="importFile" accept=".json,application/json">
+          <span class="ghost-btn">Choose JSON file…</span>
+          <span id="importFileName">No file chosen</span>
+        </label>
+        <p class="data-msg" id="importInfo" role="status"></p>
+
+        <fieldset class="mode" id="importModeBox" disabled>
+          <legend>When importing</legend>
+          <label class="check"><input type="radio" name="importMode" value="append" checked>
+            <span><b>Append</b> to the saved valuations. If a symbol is in both, you choose which to keep.</span></label>
+          <label class="check"><input type="radio" name="importMode" value="overwrite">
+            <span><b>Overwrite</b>: replace all saved valuations with the file.</span></label>
+        </fieldset>
+        <button type="button" id="importBtn" class="primary" disabled>Import</button>
+      </section>
+    </div>
+
+    <section class="card conflicts" id="conflicts" hidden>
+      <h2>Symbols already saved</h2>
+      <p class="why">These symbols are in both your saved valuations and the file. Choose what to keep for each. "Keep both" adds the imported valuations under the symbol with a number added, such as KO-2.</p>
+      <div class="bulk">
+        <span>Set all to:</span>
+        <button type="button" class="ghost" data-bulk="existing">Keep existing</button>
+        <button type="button" class="ghost" data-bulk="imported">Keep imported</button>
+        <button type="button" class="ghost" data-bulk="both">Keep both</button>
+      </div>
+      <div class="tablewrap"><table id="conflictTable"></table></div>
+      <div class="detail-actions">
+        <button type="button" id="conflictApply" class="primary">Finish import</button>
+        <button type="button" id="conflictCancel" class="ghost">Cancel</button>
+      </div>
+    </section>
   </main>
 
   <footer class="wrap foot">

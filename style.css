@@ -265,3 +265,31 @@ table.kv.sched th:first-child, table.kv.sched td:first-child { text-align: left;
 .usd h3 span { text-transform: none; letter-spacing: 0; font-weight: 400; }
 .saved-item .cur.adr { color: var(--accent); border-color: var(--accent-soft); background: var(--accent-soft); }
 .saved-item .n small { font-size: .72rem; color: var(--muted); margin-left: 2px; }
+
+/* ---------- Data tab ---------- */
+.data-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: start; }
+@media (max-width: 800px) { .data-grid { grid-template-columns: 1fr; } }
+.data-msg { margin: 10px 0 0; font-size: .9rem; color: var(--muted); }
+.data-msg:empty { display: none; }
+.data-msg.good { color: var(--pass); }
+.data-msg.bad { color: var(--fail); }
+button.primary:disabled { opacity: .45; cursor: not-allowed; filter: none; }
+
+.file-pick { display: flex; align-items: center; gap: 12px; cursor: pointer; flex-wrap: wrap; }
+.file-pick input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+.file-pick .ghost-btn { border: 1px solid var(--line); border-radius: 6px; padding: 8px 12px; font-size: .92rem; background: #fff; }
+.file-pick:hover .ghost-btn, .file-pick input:focus-visible + .ghost-btn { border-color: var(--accent); color: var(--accent); }
+#importFileName { color: var(--muted); font-size: .9rem; }
+
+fieldset.mode { border: 1px solid var(--line); border-radius: 8px; padding: 8px 14px 10px; margin: 14px 0; }
+fieldset.mode:disabled { opacity: .5; }
+fieldset.mode legend { font-size: .8rem; color: var(--muted); padding: 0 6px; }
+
+.conflicts { margin-top: 16px; }
+.bulk { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 10px; font-size: .9rem; color: var(--muted); }
+#conflictTable th, #conflictTable td { text-align: left; vertical-align: top; white-space: normal; padding: 10px 12px 10px 0; }
+#conflictTable th.sym { color: var(--accent); font-weight: 700; }
+#conflictTable td { font-size: .9rem; }
+#conflictTable .muted { color: var(--muted); font-size: .85rem; }
+#conflictTable .choice .check { margin: 2px 0; font-size: .9rem; }
+.conflicts .detail-actions { margin: 14px 0 0; }
