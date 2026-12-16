@@ -28,6 +28,24 @@ Inputs are saved in your browser's local storage.
 The sensitivity grid illustrates "roughly right rather than precisely wrong":
 value per share across ±1 pt of Treasury yield and ±4 pts of explicit growth.
 
+## Saved valuations
+
+Enter a symbol (and optionally the company name) in the **Company** section,
+then press **Save valuation** in the Result panel. Each save records the date
+and time it was run, every input and setting used, the pass/fail result of
+each step, and all the numerical results including the coupon schedule.
+
+The **Saved valuations** tab lists every save, newest first, with its date and
+headline figures (value per share, price, cost of $1, implied return and the
+margin-of-safety result). The search box filters by symbol or company name as
+you type. Click a row to see the full record, **Load into calculator** to put
+its inputs back (automatic rates are switched off so the saved rates are
+used), or **Delete**.
+
+Saved valuations are kept only in this browser's local storage
+(`buffettcalc:saved:v1`); nothing is sent anywhere. Clearing site data, or
+using another browser or device, means they won't be there.
+
 ## Live rates
 
 Two settings, both on by default, can be ticked off to type figures by hand:

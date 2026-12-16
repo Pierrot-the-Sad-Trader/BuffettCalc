@@ -13,6 +13,7 @@
     'retained', 'mvStart', 'mvEnd'
   ];
   const checkFields = ['competence', 'highReturns', 'littleDebt', 'moat', 'management'];
+  const textFields = ['symbol', 'companyName'];
   // Settings: kept when loading the example or clearing.
   const settingFields = ['autoTreasury', 'autoInflation'];
 
@@ -58,6 +59,7 @@
 
   // Illustrative only: made-up figures to show how the calculator works.
   const EXAMPLE = {
+    symbol: 'EXAMPLE', companyName: 'Illustrative example (made-up figures)',
     unit: 'M',
     netIncome: 1000, oneTimeGains: 60, oneTimeCharges: 0,
     depreciationAmortization: 300, otherNonCash: 20,
@@ -101,7 +103,11 @@
     list.appendChild(li);
   }
 
+  // Snapshot of the latest complete valuation, used by "Save valuation".
+  let last = null;
+
   function compute() {
+    last = null;
     applyAutoRates();
     save();
     const competent = $('competence').checked;
@@ -218,6 +224,47 @@
 
     renderSchedule(iv);
     renderSensitivity(oe0, growth, years, r, g, excessCash, shares, price);
+
+    const retReady = ret && read('mvStart') !== null && read('mvEnd') !== null;
+    last = {
+      results: {
+        ownerEarnings: oe0,
+        pvExplicit: iv.pvExplicit,
+        terminalValue: iv.terminalValue,
+        pvTerminal: iv.pvTerminal,
+        excessCash: excessCash,
+        intrinsicValue: iv.intrinsicValue,
+        intrinsicValuePerShare: ivPS,
+        buyAtOrBelow: buyPS,
+        price: price,
+        costOfDollar: hasShares && price !== null && ivPS > 0 ? price / ivPS : null,
+        impliedReturn: k,
+        retainedPerDollar: retReady ? ret.perDollar : null,
+        schedule: iv.rows.map(function (row) { return { year: row.year, ownerEarnings: row.ownerEarnings, presentValue: row.presentValue }; })
+      },
+      checks: buildChecks({
+        competent: competent, oe0: oe0, price: price, buyPS: buyPS, k: k, r: r, floor: floor,
+        ret: retReady ? ret : null
+      })
+    };
+  }
+
+  // Pass / fail for each step, for the saved record. status: pass | fail | na
+  function buildChecks(c) {
+    const yes = function (b) { return b ? 'pass' : 'fail'; };
+    const box = function (id) { return $(id).checked ? 'pass' : 'fail'; };
+    return [
+      { step: '1', label: 'Inside the circle of competence', status: yes(c.competent) },
+      { step: '2', label: 'Owner earnings are positive', status: yes(c.oe0 > 0) },
+      { step: '6', label: 'Price at or below margin-of-safety price', status: c.buyPS !== null && c.price !== null ? yes(c.price <= c.buyPS) : 'na' },
+      { step: '7', label: 'Implied return beats the Treasury yield', status: c.k !== null ? yes(c.k > c.r) : 'na' },
+      { step: '7', label: 'Implied return meets the floor', status: c.k !== null && c.floor !== null ? yes(c.k >= c.floor) : 'na' },
+      { step: '8', label: 'Earns high returns on capital', status: box('highReturns') },
+      { step: '8', label: 'Carries little debt', status: box('littleDebt') },
+      { step: '+', label: 'Durable competitive advantage (moat)', status: box('moat') },
+      { step: '+', label: 'Able, honest, rational management', status: box('management') },
+      { step: '+', label: 'Retained-earnings test ($1 kept, at least $1 of value)', status: c.ret ? yes(c.ret.passes) : 'na' }
+    ];
   }
 
   function clearResults() {
@@ -273,7 +320,7 @@
 
   function save() {
     const data = { unit: $('unit').value };
-    numberFields.forEach(function (id) { data[id] = $(id).value; });
+    numberFields.concat(textFields).forEach(function (id) { data[id] = $(id).value; });
     checkFields.concat(settingFields).forEach(function (id) { data[id] = $(id).checked; });
     try { localStorage.setItem(STORE, JSON.stringify(data)); } catch (e) { /* storage unavailable */ }
   }
@@ -281,7 +328,7 @@
   function load(data) {
     if (!data) return;
     if (data.unit !== undefined) $('unit').value = data.unit;
-    numberFields.forEach(function (id) { if (data[id] !== undefined) $(id).value = data[id]; });
+    numberFields.concat(textFields).forEach(function (id) { if (data[id] !== undefined) $(id).value = data[id]; });
     checkFields.concat(settingFields).forEach(function (id) { if (data[id] !== undefined) $(id).checked = !!data[id]; });
   }
 
@@ -297,6 +344,261 @@
       .then(compute);
   }
 
+  /* ---------- Saved valuations (stored only in this browser) ---------- */
+
+  const SAVED = 'buffettcalc:saved:v1';
+
+  const INPUT_LABELS = [
+    ['netIncome', 'Reported net income', 'money'],
+    ['oneTimeGains', 'One-time gains removed', 'money'],
+    ['oneTimeCharges', 'One-time charges added back', 'money'],
+    ['depreciationAmortization', 'Depreciation, depletion & amortization', 'money'],
+    ['otherNonCash', 'Other non-cash charges', 'money'],
+    ['maintenanceCapex', 'Maintenance capex', 'money'],
+    ['extraWorkingCapital', 'Additional working capital', 'money'],
+    ['growth', 'Explicit growth rate', 'pct'],
+    ['years', 'Explicit growth period', 'years'],
+    ['terminalGrowth', 'Long-run growth', 'pct'],
+    ['treasury', 'Treasury yield (discount rate)', 'pct'],
+    ['excessCash', 'Excess cash', 'money'],
+    ['shares', 'Shares outstanding', 'count'],
+    ['mos', 'Margin of safety', 'pct'],
+    ['price', 'Share price', 'price'],
+    ['floor', 'Minimum acceptable return', 'pct'],
+    ['retained', 'Earnings retained', 'money'],
+    ['mvStart', 'Market value at start', 'money'],
+    ['mvEnd', 'Market value at end', 'money']
+  ];
+
+  function readSaved() {
+    try { const list = JSON.parse(localStorage.getItem(SAVED)); return Array.isArray(list) ? list : []; }
+    catch (e) { return []; }
+  }
+  function writeSaved(list) {
+    try { localStorage.setItem(SAVED, JSON.stringify(list)); return true; }
+    catch (e) { return false; }
+  }
+
+  function snapshotInputs() {
+    const data = { unit: $('unit').value };
+    numberFields.concat(textFields).forEach(function (id) { data[id] = $(id).value; });
+    checkFields.concat(settingFields).forEach(function (id) { data[id] = $(id).checked; });
+    if (rates && ($('autoTreasury').checked || $('autoInflation').checked)) {
+      data.ratesAsOf = rates.asOf;
+    }
+    return data;
+  }
+
+  function saveValuation() {
+    const msg = $('saveMsg');
+    msg.className = 'save-msg';
+    const symbol = $('symbol').value.trim().toUpperCase();
+    if (!symbol) {
+      msg.classList.add('bad');
+      msg.textContent = 'Enter a symbol in the Company section first.';
+      $('symbol').focus();
+      return;
+    }
+    if (!last) {
+      msg.classList.add('bad');
+      msg.textContent = 'Fill in the required inputs first, so there is a result to save.';
+      return;
+    }
+    $('symbol').value = symbol;
+    const record = {
+      id: Date.now().toString(36) + Math.random().toString(36).slice(2, 7),
+      symbol: symbol,
+      name: $('companyName').value.trim(),
+      savedAt: new Date().toISOString(),
+      unit: $('unit').value,
+      inputs: snapshotInputs(),
+      checks: last.checks,
+      results: last.results
+    };
+    const list = readSaved();
+    list.unshift(record);
+    if (!writeSaved(list)) {
+      msg.classList.add('bad');
+      msg.textContent = 'Could not save: this browser is not allowing local storage.';
+      return;
+    }
+    msg.textContent = 'Saved ' + symbol + ' on ' + new Date(record.savedAt).toLocaleString() + '.';
+    renderSaved();
+  }
+
+  function fmtWith(unit, kind, v) {
+    if (v === null || v === undefined || v === '' || !Number.isFinite(Number(v))) return '–';
+    const n = Number(v);
+    if (kind === 'pct') return n + '%';
+    if (kind === 'years') return n + (n === 1 ? ' year' : ' years');
+    if (kind === 'price') return perShare(n);
+    if (kind === 'count') return n.toLocaleString() + unit;
+    const prev = $('unit').value;
+    $('unit').value = unit;
+    const out = money(n);
+    $('unit').value = prev;
+    return out;
+  }
+
+  function esc(t) {
+    return String(t).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+
+  function fmtDateTime(iso) {
+    return new Date(iso).toLocaleString(undefined, { year: 'numeric', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+  }
+
+  function mosStatus(rec) {
+    const c = rec.checks.filter(function (x) { return x.step === '6'; })[0];
+    return c ? c.status : 'na';
+  }
+
+  const STATUS_TEXT = { pass: 'Pass', fail: 'Fail', na: 'n/a' };
+
+  function renderRecord(rec) {
+    const R = rec.results;
+    const u = rec.unit;
+    const money_ = function (v) { return fmtWith(u, 'money', v); };
+    const mos = mosStatus(rec);
+
+    const inputsRows = INPUT_LABELS.map(function (f) {
+      return '<tr><th>' + esc(f[1]) + '</th><td>' + esc(fmtWith(u, f[2], rec.inputs[f[0]])) + '</td></tr>';
+    }).join('');
+    const settings =
+      '<tr><th>30-year Treasury yield auto-filled</th><td>' + (rec.inputs.autoTreasury ? 'Yes' : 'No') + '</td></tr>' +
+      '<tr><th>Long-run growth from breakeven inflation</th><td>' + (rec.inputs.autoInflation ? 'Yes' : 'No') + '</td></tr>' +
+      (rec.inputs.ratesAsOf ? '<tr><th>Treasury rates as of</th><td>' + esc(fmtDate(rec.inputs.ratesAsOf)) + '</td></tr>' : '') +
+      '<tr><th>Money unit</th><td>' + esc({ M: 'millions', B: 'billions', K: 'thousands', '': 'units' }[u] || u) + '</td></tr>';
+
+    const checks = rec.checks.map(function (c) {
+      return '<li class="' + c.status + '"><span class="step-tag">' + (c.step === '+' ? 'Extra' : 'Step ' + c.step) + '</span>' +
+        esc(c.label) + '<b>' + STATUS_TEXT[c.status] + '</b></li>';
+    }).join('');
+
+    const results = [
+      ['Owner earnings today', money_(R.ownerEarnings)],
+      ['PV of years 1–N', money_(R.pvExplicit)],
+      ['Value after year N (at year N)', money_(R.terminalValue)],
+      ['PV after year N', money_(R.pvTerminal)],
+      ['Excess cash', money_(R.excessCash)],
+      ['Intrinsic value', money_(R.intrinsicValue)],
+      ['Intrinsic value per share', perShare(R.intrinsicValuePerShare)],
+      ['Buy at or below', perShare(R.buyAtOrBelow)],
+      ['Share price', perShare(R.price)],
+      ['Cost of $1', perShare(R.costOfDollar)],
+      ['Implied return', R.impliedReturn === null ? '–' : rate(R.impliedReturn)],
+      ['Market value per retained dollar', R.retainedPerDollar === null ? '–' : '$' + R.retainedPerDollar.toFixed(2)]
+    ].map(function (x) { return '<tr><th>' + x[0] + '</th><td>' + esc(x[1]) + '</td></tr>'; }).join('');
+
+    const schedule = (R.schedule || []).map(function (row) {
+      return '<tr><td>' + row.year + '</td><td>' + esc(money_(row.ownerEarnings)) + '</td><td>' + esc(money_(row.presentValue)) + '</td></tr>';
+    }).join('');
+
+    return '<details class="saved-item" data-id="' + esc(rec.id) + '">' +
+      '<summary>' +
+        '<span class="sym">' + esc(rec.symbol) + '</span>' +
+        '<span class="co">' + esc(rec.name || '—') + '</span>' +
+        '<span class="dt" data-label="Date">' + esc(fmtDateTime(rec.savedAt)) + '</span>' +
+        '<span class="n" data-label="Value / share">' + esc(perShare(R.intrinsicValuePerShare)) + '</span>' +
+        '<span class="n" data-label="Price">' + esc(perShare(R.price)) + '</span>' +
+        '<span class="n" data-label="Cost of $1">' + esc(perShare(R.costOfDollar)) + '</span>' +
+        '<span class="n" data-label="Implied return">' + esc(R.impliedReturn === null ? '–' : rate(R.impliedReturn)) + '</span>' +
+        '<span class="pill ' + mos + '" data-label="Margin of safety">' + STATUS_TEXT[mos] + '</span>' +
+      '</summary>' +
+      '<div class="detail">' +
+        '<div class="detail-actions">' +
+          '<button type="button" class="primary" data-act="load">Load into calculator</button>' +
+          '<button type="button" class="ghost danger" data-act="delete">Delete</button>' +
+          '<span class="ran">Run on ' + esc(fmtDateTime(rec.savedAt)) + '</span>' +
+        '</div>' +
+        '<div class="detail-grid">' +
+          '<section><h3>Inputs used</h3><table class="kv">' + inputsRows + settings + '</table></section>' +
+          '<section><h3>Pass / fail</h3><ul class="checks">' + checks + '</ul>' +
+            '<h3>Results</h3><table class="kv">' + results + '</table></section>' +
+          '<section><h3>Coupon schedule</h3><table class="kv sched"><thead><tr><th>Year</th><th>Owner earnings</th><th>Present value</th></tr></thead><tbody>' + schedule + '</tbody></table></section>' +
+        '</div>' +
+      '</div>' +
+    '</details>';
+  }
+
+  function renderSaved() {
+    const all = readSaved();
+    $('savedCount').textContent = all.length ? String(all.length) : '';
+    const q = $('savedSearch').value.trim().toLowerCase();
+    const shown = q ? all.filter(function (rec) {
+      return rec.symbol.toLowerCase().indexOf(q) !== -1 || (rec.name || '').toLowerCase().indexOf(q) !== -1;
+    }) : all;
+    // Keep any open rows open across re-renders.
+    const open = {};
+    document.querySelectorAll('#savedList details[open]').forEach(function (d) { open[d.dataset.id] = true; });
+    $('savedList').innerHTML = shown.map(renderRecord).join('');
+    document.querySelectorAll('#savedList details').forEach(function (d) { if (open[d.dataset.id]) d.open = true; });
+    const empty = $('savedEmpty');
+    empty.hidden = shown.length > 0;
+    empty.textContent = all.length ? 'No saved valuations match "' + $('savedSearch').value.trim() + '".' :
+      'No saved valuations yet. Run one on the Calculator tab and press "Save valuation".';
+    document.querySelector('.saved-cols').hidden = shown.length === 0;
+  }
+
+  function loadValuation(id) {
+    const rec = readSaved().filter(function (x) { return x.id === id; })[0];
+    if (!rec) return;
+    load(rec.inputs);
+    // Use the saved rates, not today's: turn the auto-update settings off.
+    $('autoTreasury').checked = false;
+    $('autoInflation').checked = false;
+    const banner = $('loadedBanner');
+    banner.hidden = false;
+    banner.textContent = 'Loaded ' + rec.symbol + (rec.name ? ' (' + rec.name + ')' : '') + ', saved ' + fmtDateTime(rec.savedAt) +
+      '. Automatic rates are off so the saved figures are used; tick them in steps 3 and 4 for today’s rates.';
+    $('saveMsg').textContent = '';
+    compute();
+    showTab('calc');
+    window.scrollTo(0, 0);
+  }
+
+  function deleteValuation(id) {
+    const list = readSaved();
+    const rec = list.filter(function (x) { return x.id === id; })[0];
+    if (!rec || !window.confirm('Delete the ' + rec.symbol + ' valuation saved ' + fmtDateTime(rec.savedAt) + '?')) return;
+    writeSaved(list.filter(function (x) { return x.id !== id; }));
+    renderSaved();
+  }
+
+  function showTab(tab) {
+    const saved = tab === 'saved';
+    $('calcView').hidden = saved;
+    $('calcToolbar').hidden = saved;
+    $('calcHint').hidden = saved;
+    $('savedView').hidden = !saved;
+    $('tabCalc').setAttribute('aria-selected', String(!saved));
+    $('tabSaved').setAttribute('aria-selected', String(saved));
+    if (saved) renderSaved();
+    const hash = saved ? '#saved' : '';
+    if (location.hash !== hash) history.replaceState(null, '', hash || location.pathname + location.search);
+  }
+
+  function initSaved() {
+    $('saveBtn').addEventListener('click', saveValuation);
+    $('symbol').addEventListener('blur', function () { $('symbol').value = $('symbol').value.trim().toUpperCase(); save(); });
+    $('savedSearch').addEventListener('input', renderSaved);
+    $('calc').addEventListener('input', function () { $('saveMsg').textContent = ''; });
+    $('tabCalc').addEventListener('click', function () { showTab('calc'); });
+    $('tabSaved').addEventListener('click', function () { showTab('saved'); });
+    $('savedList').addEventListener('click', function (e) {
+      const btn = e.target.closest('button[data-act]');
+      if (!btn) return;
+      const id = btn.closest('details').dataset.id;
+      if (btn.dataset.act === 'load') loadValuation(id);
+      else if (btn.dataset.act === 'delete') deleteValuation(id);
+    });
+    window.addEventListener('hashchange', function () { showTab(location.hash === '#saved' ? 'saved' : 'calc'); });
+    renderSaved();
+    showTab(location.hash === '#saved' ? 'saved' : 'calc');
+  }
+
   function init() {
     let stored = null;
     try { stored = JSON.parse(localStorage.getItem(STORE)); } catch (e) { stored = null; }
@@ -305,9 +607,10 @@
     $('calc').addEventListener('input', compute);
     $('calc').addEventListener('change', compute);
     $('unit').addEventListener('change', compute);
-    $('loadExample').addEventListener('click', function () { load(EXAMPLE); compute(); });
+    $('loadExample').addEventListener('click', function () { load(EXAMPLE); $('loadedBanner').hidden = true; compute(); });
     $('clearAll').addEventListener('click', function () {
-      numberFields.forEach(function (id) { $(id).value = ''; });
+      numberFields.concat(textFields).forEach(function (id) { $(id).value = ''; });
+      $('loadedBanner').hidden = true;
       checkFields.forEach(function (id) { $(id).checked = false; });
       $('years').value = 10;
       $('floor').value = 10;
@@ -315,6 +618,7 @@
     });
     compute();
     loadRates();
+    initSaved();
   }
 
   init();

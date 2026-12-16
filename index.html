@@ -12,7 +12,11 @@
       <h1>Buffett Valuation Calculator</h1>
       <p class="lede">This calculator values a business as the cash it will hand its owners from now until judgment day, discounted back to today. It follows only the method in
         <a href="docs/buffett-valuation-process.md">Buffett's valuation process</a>.</p>
-      <div class="toolbar">
+      <nav class="tabs" role="tablist">
+        <button type="button" role="tab" id="tabCalc" data-tab="calc" aria-selected="true">Calculator</button>
+        <button type="button" role="tab" id="tabSaved" data-tab="saved" aria-selected="false">Saved valuations <span class="count" id="savedCount"></span></button>
+      </nav>
+      <div class="toolbar" id="calcToolbar">
         <label class="units">Money unit
           <select id="unit">
             <option value="M" selected>millions</option>
@@ -24,13 +28,23 @@
         <button type="button" id="loadExample" class="ghost">Load example figures</button>
         <button type="button" id="clearAll" class="ghost">Clear</button>
       </div>
-      <p class="hint">Business-wide amounts use the unit above. Shares use the same unit, so value per share comes out in dollars.</p>
+      <p class="hint" id="calcHint">Business-wide amounts use the unit above. Shares use the same unit, so value per share comes out in dollars.</p>
     </div>
   </header>
 
-  <main class="wrap">
+  <main class="wrap" id="calcView">
+  <p class="banner" id="loadedBanner" hidden></p>
   <div class="layout">
     <form id="calc" class="steps" autocomplete="off" novalidate>
+
+      <!-- Company -->
+      <section class="step" id="s0">
+        <h2>Company</h2>
+        <div class="grid">
+          <label>Symbol<input type="text" id="symbol" maxlength="12" spellcheck="false" autocapitalize="characters" placeholder="e.g. KO"></label>
+          <label class="span2">Company name<input type="text" id="companyName" maxlength="120" placeholder="e.g. The Coca-Cola Company"></label>
+        </div>
+      </section>
 
       <!-- Step 1 -->
       <section class="step" id="s1">
@@ -177,6 +191,11 @@
         </dl>
 
         <ul class="verdicts" id="verdicts"></ul>
+
+        <div class="save-row">
+          <button type="button" id="saveBtn" class="primary">Save valuation</button>
+          <p class="save-msg" id="saveMsg" role="status"></p>
+        </div>
       </div>
     </aside>
   </div>
@@ -221,6 +240,18 @@ implied return = the rate k that makes the same cash flows equal today's price;
                  compare k with the Treasury yield and a ~10% floor</pre>
     </section>
   </div>
+  </main>
+
+  <main class="wrap" id="savedView" hidden>
+    <div class="saved-head">
+      <input type="search" id="savedSearch" placeholder="Search by symbol or company name" aria-label="Search saved valuations" autocomplete="off">
+      <p class="saved-note">Saved only in this browser.</p>
+    </div>
+    <div class="saved-cols" aria-hidden="true">
+      <span>Symbol</span><span>Company</span><span>Date</span><span>Value / share</span><span>Price</span><span>Cost of $1</span><span>Implied return</span><span>Margin of safety</span>
+    </div>
+    <div id="savedList"></div>
+    <p class="empty" id="savedEmpty" hidden></p>
   </main>
 
   <footer class="wrap foot">
