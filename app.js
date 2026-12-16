@@ -13,6 +13,48 @@
     'retained', 'mvStart', 'mvEnd'
   ];
   const checkFields = ['competence', 'highReturns', 'littleDebt', 'moat', 'management'];
+  // Settings: kept when loading the example or clearing.
+  const settingFields = ['autoTreasury', 'autoInflation'];
+
+  // Latest rates from data/rates.json, refreshed each weekday by a GitHub Action.
+  let rates = null;
+  let ratesError = false;
+
+  function fmtDate(iso) {
+    const d = new Date(iso + 'T12:00:00Z');
+    return d.toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric', timeZone: 'UTC' });
+  }
+
+  // Fill an input from the live rates when its toggle is on; otherwise leave it editable.
+  function applyAuto(toggleId, inputId, liveId, value, describe) {
+    const on = $(toggleId).checked;
+    const input = $(inputId);
+    const live = $(liveId);
+    live.classList.remove('bad');
+    if (!on) { input.disabled = false; live.hidden = true; return; }
+    live.hidden = false;
+    if (rates) {
+      input.value = value;
+      input.disabled = true;
+      live.textContent = describe + ' As of ' + fmtDate(rates.asOf) + ', U.S. Treasury.';
+    } else {
+      input.disabled = false;
+      if (ratesError) {
+        live.classList.add('bad');
+        live.textContent = 'Could not load the latest rates. Enter the figure by hand.';
+      } else {
+        live.textContent = 'Loading latest rates…';
+      }
+    }
+  }
+
+  function applyAutoRates() {
+    applyAuto('autoTreasury', 'treasury', 'treasuryLive', rates && rates.nominal30y,
+      '30-year Treasury yield: ' + (rates ? rates.nominal30y.toFixed(2) + '%.' : ''));
+    applyAuto('autoInflation', 'terminalGrowth', 'inflationLive', rates && rates.breakeven30y,
+      rates ? '30-year breakeven inflation: ' + rates.nominal30y.toFixed(2) + '% nominal − ' +
+        rates.real30y.toFixed(2) + '% TIPS = ' + rates.breakeven30y.toFixed(2) + '%.' : '');
+  }
 
   // Illustrative only: made-up figures to show how the calculator works.
   const EXAMPLE = {
@@ -60,6 +102,7 @@
   }
 
   function compute() {
+    applyAutoRates();
     save();
     const competent = $('competence').checked;
     $('gateMsg').hidden = competent;
@@ -230,7 +273,7 @@
   function save() {
     const data = { unit: $('unit').value };
     numberFields.forEach(function (id) { data[id] = $(id).value; });
-    checkFields.forEach(function (id) { data[id] = $(id).checked; });
+    checkFields.concat(settingFields).forEach(function (id) { data[id] = $(id).checked; });
     try { localStorage.setItem(STORE, JSON.stringify(data)); } catch (e) { /* storage unavailable */ }
   }
 
@@ -238,7 +281,19 @@
     if (!data) return;
     if (data.unit !== undefined) $('unit').value = data.unit;
     numberFields.forEach(function (id) { if (data[id] !== undefined) $(id).value = data[id]; });
-    checkFields.forEach(function (id) { if (data[id] !== undefined) $(id).checked = !!data[id]; });
+    checkFields.concat(settingFields).forEach(function (id) { if (data[id] !== undefined) $(id).checked = !!data[id]; });
+  }
+
+  function loadRates() {
+    fetch('data/rates.json', { cache: 'no-cache' })
+      .then(function (res) { if (!res.ok) throw new Error('HTTP ' + res.status); return res.json(); })
+      .then(function (data) {
+        if (!Number.isFinite(data.nominal30y) || !Number.isFinite(data.real30y)) throw new Error('bad data');
+        if (!Number.isFinite(data.breakeven30y)) data.breakeven30y = Math.round((data.nominal30y - data.real30y) * 100) / 100;
+        rates = data;
+      })
+      .catch(function () { ratesError = true; })
+      .then(compute);
   }
 
   function init() {
@@ -258,6 +313,7 @@
       compute();
     });
     compute();
+    loadRates();
   }
 
   init();

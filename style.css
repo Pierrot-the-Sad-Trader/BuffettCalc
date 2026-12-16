@@ -88,6 +88,10 @@ input[type=number]:focus, select:focus { outline: 2px solid var(--accent-soft); 
 .conv { font-style: normal; font-size: .72rem; font-weight: 600; color: var(--conv); background: #fbf3dc; border-radius: 4px; padding: 1px 5px; margin-left: 4px; }
 .notes { margin: 12px 0 0; padding-left: 18px; color: var(--muted); font-size: .88rem; }
 .notes li { margin: 3px 0; }
+.toggle { margin-top: 12px; }
+.live { font-size: .85rem; color: var(--muted); margin: 4px 0 0 26px; }
+.live.bad { color: var(--fail); }
+input[type=number]:disabled { background: var(--accent-soft); color: var(--ink); border-color: transparent; }
 .warn { color: var(--conv); font-size: .88rem; margin: 8px 0 0; }
 
 .readout {

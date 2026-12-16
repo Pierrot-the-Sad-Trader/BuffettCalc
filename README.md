@@ -28,6 +28,21 @@ Inputs are saved in your browser's local storage.
 The sensitivity grid illustrates "roughly right rather than precisely wrong":
 value per share across ±1 pt of Treasury yield and ±4 pts of explicit growth.
 
+## Live rates
+
+Two settings, both on by default, can be ticked off to type figures by hand:
+
+- **Step 4:** use the latest **30-year Treasury yield** as the discount rate.
+- **Step 3:** tie **long-run growth** to inflation using **30-year breakeven
+  inflation** = 30-year Treasury yield − 30-year TIPS (real) yield.
+
+Both come from `data/rates.json`, which the `Update Treasury rates` GitHub
+Action (`.github/workflows/update-rates.yml`) refreshes each weekday from the
+U.S. Treasury's daily par yield curve and par real yield curve. The Treasury
+site doesn't let browsers read its data from other sites, so the page reads
+this copy instead. To refresh by hand, use **Actions → Update Treasury rates →
+Run workflow**, or run `node scripts/update-rates.mjs` locally.
+
 **App choice:** for the implied return, the excess cash is netted from the
 price, because the price buys the cash as well as the coupons.
 

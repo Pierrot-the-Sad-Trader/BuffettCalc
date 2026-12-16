@@ -72,6 +72,11 @@
           <label>Explicit growth period, years <em class="conv">Convention</em><input type="number" step="1" min="1" max="50" id="years" value="10"></label>
           <label>Long-run growth after that, % <em class="conv">Convention</em><input type="number" step="any" id="terminalGrowth"></label>
         </div>
+        <label class="check toggle">
+          <input type="checkbox" id="autoInflation" checked>
+          <span>Tie long-run growth to inflation: use the 30-year breakeven inflation rate (30-year Treasury yield minus 30-year TIPS yield), updated automatically.</span>
+        </label>
+        <p class="live" id="inflationLive" hidden></p>
         <ul class="notes">
           <li><em class="conv">Convention</em> 5 to 10 year explicit period (often 10), then growth at roughly the inflation rate forever.</li>
         </ul>
@@ -85,6 +90,11 @@
         <div class="grid">
           <label>Long-term US Treasury yield, %<input type="number" step="any" id="treasury"></label>
         </div>
+        <label class="check toggle">
+          <input type="checkbox" id="autoTreasury" checked>
+          <span>Use the latest 30-year Treasury yield, updated automatically.</span>
+        </label>
+        <p class="live" id="treasuryLive" hidden></p>
       </section>
 
       <!-- Step 5 -->
