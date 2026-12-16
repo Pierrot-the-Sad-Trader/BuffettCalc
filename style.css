@@ -187,7 +187,7 @@ button.ghost.danger:hover { border-color: var(--fail); color: var(--fail); }
 
 .saved-cols, .saved-item summary {
   display: grid;
-  grid-template-columns: 96px minmax(140px, 1.6fr) 170px repeat(4, minmax(90px, 1fr)) 130px;
+  grid-template-columns: 96px minmax(140px, 1.6fr) 225px repeat(4, minmax(90px, 1fr)) 130px;
   gap: 12px; align-items: center;
 }
 .saved-cols { padding: 0 16px 6px; font-size: .78rem; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
@@ -244,3 +244,10 @@ table.kv.sched th:first-child, table.kv.sched td:first-child { text-align: left;
   .detail-grid { grid-template-columns: 1fr; }
   .detail-actions .ran { margin-left: 0; width: 100%; }
 }
+
+.stale {
+  display: inline-block; vertical-align: 1px; margin-left: 4px;
+  font: 700 .7rem/1 var(--sans); text-transform: uppercase; letter-spacing: .04em;
+  color: var(--conv); background: #fbf3dc; border-radius: 4px; padding: 3px 6px;
+}
+.saved-item.is-stale summary .n, .saved-item.is-stale summary .co { color: var(--muted); }

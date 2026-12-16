@@ -40,7 +40,8 @@ headline figures (value per share, price, cost of $1, implied return and the
 margin-of-safety result). The search box filters by symbol or company name as
 you type. Click a row to see the full record, **Load into calculator** to put
 its inputs back (automatic rates are switched off so the saved rates are
-used), or **Delete**.
+used), **Delete this valuation**, or **Delete all** valuations for that
+symbol. Valuations saved more than 3 months ago are marked **Stale**.
 
 Saved valuations are kept only in this browser's local storage
 (`buffettcalc:saved:v1`); nothing is sent anywhere. Clearing site data, or

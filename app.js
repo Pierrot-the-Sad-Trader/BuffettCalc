@@ -457,7 +457,16 @@
 
   const STATUS_TEXT = { pass: 'Pass', fail: 'Fail', na: 'n/a' };
 
-  function renderRecord(rec) {
+  // A valuation is stale once it is more than 3 months old.
+  function isStale(iso, now) {
+    const cutoff = new Date(iso);
+    cutoff.setMonth(cutoff.getMonth() + 3);
+    return (now || new Date()) > cutoff;
+  }
+  const STALE_TAG = '<span class="stale" title="Saved more than 3 months ago. Inputs, price and rates may be out of date.">Stale</span>';
+
+  function renderRecord(rec, symbolCount) {
+    const stale = isStale(rec.savedAt);
     const R = rec.results;
     const u = rec.unit;
     const money_ = function (v) { return fmtWith(u, 'money', v); };
@@ -496,11 +505,11 @@
       return '<tr><td>' + row.year + '</td><td>' + esc(money_(row.ownerEarnings)) + '</td><td>' + esc(money_(row.presentValue)) + '</td></tr>';
     }).join('');
 
-    return '<details class="saved-item" data-id="' + esc(rec.id) + '">' +
+    return '<details class="saved-item' + (stale ? ' is-stale' : '') + '" data-id="' + esc(rec.id) + '">' +
       '<summary>' +
         '<span class="sym">' + esc(rec.symbol) + '</span>' +
         '<span class="co">' + esc(rec.name || '—') + '</span>' +
-        '<span class="dt" data-label="Date">' + esc(fmtDateTime(rec.savedAt)) + '</span>' +
+        '<span class="dt" data-label="Date">' + esc(fmtDateTime(rec.savedAt)) + (stale ? ' ' + STALE_TAG : '') + '</span>' +
         '<span class="n" data-label="Value / share">' + esc(perShare(R.intrinsicValuePerShare)) + '</span>' +
         '<span class="n" data-label="Price">' + esc(perShare(R.price)) + '</span>' +
         '<span class="n" data-label="Cost of $1">' + esc(perShare(R.costOfDollar)) + '</span>' +
@@ -510,8 +519,11 @@
       '<div class="detail">' +
         '<div class="detail-actions">' +
           '<button type="button" class="primary" data-act="load">Load into calculator</button>' +
-          '<button type="button" class="ghost danger" data-act="delete">Delete</button>' +
-          '<span class="ran">Run on ' + esc(fmtDateTime(rec.savedAt)) + '</span>' +
+          '<button type="button" class="ghost danger" data-act="delete">Delete this valuation</button>' +
+          '<button type="button" class="ghost danger" data-act="deleteCompany">Delete all ' + esc(rec.symbol) +
+            ' valuations (' + symbolCount + ')</button>' +
+          '<span class="ran">Run on ' + esc(fmtDateTime(rec.savedAt)) +
+            (stale ? ' ' + STALE_TAG + ' More than 3 months old: rerun with current figures.' : '') + '</span>' +
         '</div>' +
         '<div class="detail-grid">' +
           '<section><h3>Inputs used</h3><table class="kv">' + inputsRows + settings + '</table></section>' +
@@ -524,7 +536,7 @@
   }
 
   function renderSaved() {
-    const all = readSaved();
+    const all = readSaved().sort(function (a, b) { return b.savedAt < a.savedAt ? -1 : b.savedAt > a.savedAt ? 1 : 0; });
     $('savedCount').textContent = all.length ? String(all.length) : '';
     const q = $('savedSearch').value.trim().toLowerCase();
     const shown = q ? all.filter(function (rec) {
@@ -533,7 +545,9 @@
     // Keep any open rows open across re-renders.
     const open = {};
     document.querySelectorAll('#savedList details[open]').forEach(function (d) { open[d.dataset.id] = true; });
-    $('savedList').innerHTML = shown.map(renderRecord).join('');
+    const counts = {};
+    all.forEach(function (rec) { counts[rec.symbol] = (counts[rec.symbol] || 0) + 1; });
+    $('savedList').innerHTML = shown.map(function (rec) { return renderRecord(rec, counts[rec.symbol]); }).join('');
     document.querySelectorAll('#savedList details').forEach(function (d) { if (open[d.dataset.id]) d.open = true; });
     const empty = $('savedEmpty');
     empty.hidden = shown.length > 0;
@@ -557,6 +571,14 @@
     compute();
     showTab('calc');
     window.scrollTo(0, 0);
+  }
+
+  function deleteCompany(symbol) {
+    const list = readSaved();
+    const n = list.filter(function (x) { return x.symbol === symbol; }).length;
+    if (!n || !window.confirm('Delete all ' + n + ' saved ' + symbol + ' valuation' + (n === 1 ? '' : 's') + '? This cannot be undone.')) return;
+    writeSaved(list.filter(function (x) { return x.symbol !== symbol; }));
+    renderSaved();
   }
 
   function deleteValuation(id) {
@@ -593,6 +615,10 @@
       const id = btn.closest('details').dataset.id;
       if (btn.dataset.act === 'load') loadValuation(id);
       else if (btn.dataset.act === 'delete') deleteValuation(id);
+      else if (btn.dataset.act === 'deleteCompany') {
+        const rec = readSaved().filter(function (x) { return x.id === id; })[0];
+        if (rec) deleteCompany(rec.symbol);
+      }
     });
     window.addEventListener('hashchange', function () { showTab(location.hash === '#saved' ? 'saved' : 'calc'); });
     renderSaved();
