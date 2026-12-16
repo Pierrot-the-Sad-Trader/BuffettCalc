@@ -28,7 +28,8 @@
     </div>
   </header>
 
-  <main class="wrap layout">
+  <main class="wrap">
+  <div class="layout">
     <form id="calc" class="steps" autocomplete="off" novalidate>
 
       <!-- Step 1 -->
@@ -70,8 +71,8 @@
         <p class="why">Project growth over the coming years, then a modest rate afterward. Guess low rather than high.</p>
         <div class="grid">
           <label>Explicit growth rate, % a year<input type="number" step="any" id="growth"></label>
-          <label>Explicit growth period, years <em class="conv">Convention</em><input type="number" step="1" min="1" max="50" id="years" value="10"></label>
-          <label>Long-run growth after that, % <em class="conv">Convention</em><input type="number" step="any" id="terminalGrowth"></label>
+          <label><span>Explicit growth period, years <em class="conv">Convention</em></span><input type="number" step="1" min="1" max="50" id="years" value="10"></label>
+          <label><span>Long-run growth after that, % <em class="conv">Convention</em></span><input type="number" step="any" id="terminalGrowth"></label>
         </div>
         <label class="check toggle">
           <input type="checkbox" id="autoInflation" checked>
@@ -171,15 +172,17 @@
           <div class="big"><dt>Per share</dt><dd id="rIVps">–</dd></div>
           <div><dt>Buy at or below</dt><dd id="rBuy">–</dd></div>
           <div><dt>Current price</dt><dd id="rPrice">–</dd></div>
-          <div><dt>Price / intrinsic value</dt><dd id="rRatio">–</dd></div>
+          <div><dt>Cost of $1</dt><dd id="rRatio">–</dd></div>
           <div class="big"><dt>Implied return</dt><dd id="rK">–</dd></div>
         </dl>
 
         <ul class="verdicts" id="verdicts"></ul>
       </div>
     </aside>
+  </div>
 
-    <section class="wide">
+  <div class="lower">
+    <section class="card">
       <h2>Coupon schedule</h2>
       <div class="tablewrap">
         <table id="schedule">
@@ -188,13 +191,17 @@
           <tfoot></tfoot>
         </table>
       </div>
+    </section>
 
+    <section class="card">
       <h2>Roughly right, not precisely wrong</h2>
       <p class="why">"It is better to be roughly right than precisely wrong." If the value only works with exact inputs, it isn't a bargain. This grid shows value per share when the growth guess and Treasury rate move. Cells at or above today's price are marked.</p>
       <div class="tablewrap">
         <table id="sens"></table>
       </div>
+    </section>
 
+    <section class="card">
       <h2>Formula</h2>
       <pre class="formula">owner earnings (OE) = net income + D&amp;A and other non-cash charges
                       - maintenance capex - extra working capital needed
@@ -213,6 +220,7 @@ buy only if price &lt;= intrinsic value * (1 - margin of safety)
 implied return = the rate k that makes the same cash flows equal today's price;
                  compare k with the Treasury yield and a ~10% floor</pre>
     </section>
+  </div>
   </main>
 
   <footer class="wrap foot">

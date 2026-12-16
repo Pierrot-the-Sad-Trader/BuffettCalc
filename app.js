@@ -175,7 +175,8 @@
     $('rIVps').textContent = hasShares ? perShare(ivPS) : 'enter shares';
     $('rBuy').textContent = buyPS !== null ? perShare(buyPS) : (hasShares ? 'enter margin' : '–');
     $('rPrice').textContent = price !== null ? perShare(price) : '–';
-    $('rRatio').textContent = hasShares && price !== null && ivPS > 0 ? (price / ivPS * 100).toFixed(0) + '%' : '–';
+    // Cost of $1 of intrinsic value at today's price.
+    $('rRatio').textContent = hasShares && price !== null && ivPS > 0 ? perShare(price / ivPS) : '–';
 
     // Step 7
     let k = null;

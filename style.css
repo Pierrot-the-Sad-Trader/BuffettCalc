@@ -42,24 +42,24 @@ button.ghost {
 }
 button.ghost:hover { border-color: var(--accent); color: var(--accent); }
 
+/* The sticky result column lives in its own grid, so it stops before the tables below. */
 .layout {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 360px;
-  grid-template-areas: "steps results" "wide wide";
   gap: 24px;
   align-items: start;
 }
-.steps { grid-area: steps; display: flex; flex-direction: column; gap: 16px; }
-.results { grid-area: results; position: sticky; top: 16px; }
-.wide { grid-area: wide; }
+.steps { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.results { position: sticky; top: 16px; max-height: calc(100vh - 32px); overflow-y: auto; }
+.lower { display: flex; flex-direction: column; gap: 16px; margin-top: 24px; }
 
-.step, .panel, .wide {
+.step, .panel, .card {
   background: var(--paper);
   border: 1px solid var(--line);
   border-radius: 10px;
   padding: 18px 20px;
 }
-.step h2, .panel h2, .wide h2 {
+.step h2, .panel h2, .card h2 {
   font-family: var(--serif); font-weight: 600; font-size: 1.2rem;
   margin: 0 0 8px; display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap;
 }
@@ -74,7 +74,7 @@ button.ghost:hover { border-color: var(--accent); color: var(--accent); }
 .why { color: var(--muted); margin: 0 0 12px; font-size: .95rem; max-width: 75ch; }
 
 .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 12px 16px; }
-.grid label { display: flex; flex-direction: column; gap: 4px; font-size: .88rem; color: var(--muted); }
+.grid label { display: flex; flex-direction: column; justify-content: space-between; gap: 4px; font-size: .88rem; color: var(--muted); }
 input[type=number], select {
   font: inherit; color: var(--ink);
   padding: 8px 10px; border: 1px solid var(--line); border-radius: 6px; background: #fff;
@@ -85,7 +85,7 @@ input[type=number]:focus, select:focus { outline: 2px solid var(--accent-soft); 
 .check { display: flex; gap: 10px; align-items: flex-start; margin: 6px 0; cursor: pointer; }
 .check input { margin-top: 4px; width: 16px; height: 16px; flex: none; accent-color: var(--accent); }
 
-.conv { font-style: normal; font-size: .72rem; font-weight: 600; color: var(--conv); background: #fbf3dc; border-radius: 4px; padding: 1px 5px; margin-left: 4px; }
+.conv { white-space: nowrap; font-style: normal; font-size: .72rem; font-weight: 600; color: var(--conv); background: #fbf3dc; border-radius: 4px; padding: 1px 5px; margin-left: 4px; }
 .notes { margin: 12px 0 0; padding-left: 18px; color: var(--muted); font-size: .88rem; }
 .notes li { margin: 3px 0; }
 .toggle { margin-top: 12px; }
@@ -100,6 +100,7 @@ input[type=number]:disabled { background: var(--accent-soft); color: var(--ink);
 }
 .readout strong { font-size: 1.15rem; font-variant-numeric: tabular-nums; }
 
+.panel { box-shadow: 0 1px 2px rgba(0,0,0,.04), 0 4px 16px rgba(0,0,0,.04); }
 .panel.dim .figures { opacity: .45; }
 .gate { background: var(--fail-bg); color: var(--fail); padding: 10px 12px; border-radius: 6px; margin: 0 0 10px; font-size: .92rem; }
 .err { background: var(--info-bg); padding: 10px 12px; border-radius: 6px; margin: 0 0 10px; font-size: .9rem; }
@@ -121,8 +122,6 @@ input[type=number]:disabled { background: var(--accent-soft); color: var(--ink);
 .verdicts .info { background: var(--info-bg); color: var(--muted); }
 .verdicts .info::before { content: "•"; }
 
-.wide h2 { margin-top: 18px; }
-.wide h2:first-child { margin-top: 0; }
 .tablewrap { overflow-x: auto; }
 table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; font-size: .92rem; }
 th, td { padding: 6px 10px; border-bottom: 1px solid var(--line); text-align: right; white-space: nowrap; }
@@ -139,6 +138,6 @@ tfoot .total td { color: var(--ink); font-weight: 700; border-top: 2px solid var
 .foot { color: var(--muted); font-size: .85rem; padding-top: 16px; padding-bottom: 32px; }
 
 @media (max-width: 900px) {
-  .layout { grid-template-columns: 1fr; grid-template-areas: "steps" "results" "wide"; }
-  .results { position: static; }
+  .layout { grid-template-columns: 1fr; }
+  .results { position: static; max-height: none; overflow: visible; }
 }
