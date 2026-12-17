@@ -174,7 +174,10 @@ button.primary {
 button.primary:hover { filter: brightness(1.1); }
 button.ghost.danger:hover { border-color: var(--fail); color: var(--fail); }
 .save-row { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--line); }
-.save-row .primary { width: 100%; }
+.save-btns { display: flex; gap: 8px; }
+.save-btns button { flex: 1 1 0; min-width: 0; }
+.save-target { margin: 0 0 8px; font-size: .85rem; color: var(--muted, #666); }
+.save-target:empty { display: none; }
 .save-msg { margin: 8px 0 0; font-size: .85rem; color: var(--pass); min-height: 1em; }
 .save-msg:empty { display: none; }
 .save-msg.bad { color: var(--fail); }

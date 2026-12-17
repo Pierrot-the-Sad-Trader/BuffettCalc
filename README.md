@@ -80,6 +80,13 @@ saves of the same company can't be confused. Numbers are never reused, even
 after a save is deleted; saves made before numbering existed are numbered
 oldest first.
 
+**Save changes vs Save as new.** After a save, or after loading one from the
+Saved tab, the calculator remembers which valuation you are editing (even
+across a page reload). **Save changes** updates that valuation in place: same
+number, new date, and the record keeps the date it was first saved. **Save
+as new** keeps it and adds another with the next number. Changing the symbol,
+pressing **Clear** or loading the example starts a new valuation.
+
 The **Saved valuations** tab lists every save, newest first, with its date and
 headline figures (value per share, price, cost of $1, implied return and the
 margin-of-safety result). The search box filters by symbol, save number (e.g. `KO #2`) or company

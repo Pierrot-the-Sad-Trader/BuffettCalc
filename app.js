@@ -196,6 +196,7 @@
   let last = null;
 
   function compute() {
+    updateSaveButtons();
     last = null;
     applyCurrency();
     applyAutoRates();
@@ -683,7 +684,36 @@
     return data;
   }
 
-  function saveValuation() {
+  // The saved valuation being edited: "Save" updates it, "Save as new" adds another.
+  const CURRENT = 'buffettcalc:current:v1';
+  let currentId = null;
+  try { currentId = localStorage.getItem(CURRENT); } catch (e) { currentId = null; }
+  function setCurrent(id) {
+    currentId = id || null;
+    try { if (currentId) localStorage.setItem(CURRENT, currentId); else localStorage.removeItem(CURRENT); } catch (e) { /* storage unavailable */ }
+    updateSaveButtons();
+  }
+  // The record "Save" would update: the current one, if it still exists and the symbol is unchanged.
+  function saveTarget() {
+    if (!currentId) return null;
+    const rec = readSaved().filter(function (x) { return x.id === currentId; })[0];
+    if (!rec) return null;
+    return rec.symbol === $('symbol').value.trim().toUpperCase() ? rec : null;
+  }
+  function updateSaveButtons() {
+    const rec = saveTarget();
+    const note = $('saveTarget');
+    $('saveBtn').textContent = rec ? 'Save changes' : 'Save valuation';
+    $('saveAsBtn').hidden = !rec;
+    let text = '';
+    if (rec) text = 'Editing ' + recLabel(rec) + '. "Save changes" updates it; "Save as new" keeps it and adds another.';
+    else if (currentId && readSaved().some(function (x) { return x.id === currentId; })) {
+      text = 'The symbol changed, so this will be saved as a new valuation.';
+    }
+    note.textContent = text;
+  }
+
+  function saveValuation(asNew) {
     const msg = $('saveMsg');
     msg.className = 'save-msg';
     const symbol = $('symbol').value.trim().toUpperCase();
@@ -699,28 +729,38 @@
       return;
     }
     $('symbol').value = symbol;
+    const now = new Date().toISOString();
+    const target = asNew ? null : saveTarget();
     const record = {
-      id: Date.now().toString(36) + Math.random().toString(36).slice(2, 7),
+      id: target ? target.id : Date.now().toString(36) + Math.random().toString(36).slice(2, 7),
       symbol: symbol,
       name: $('companyName').value.trim(),
-      savedAt: new Date().toISOString(),
+      createdAt: target ? (target.createdAt || target.savedAt) : now,
+      savedAt: now,
       unit: $('unit').value,
       currency: CUR,
       inputs: snapshotInputs(),
       checks: last.checks,
       results: last.results
     };
-    const list = readSaved();
-    const counters = readCounters();
-    record.seq = Math.max.apply(null, [counters[symbol] || 0].concat(
-      list.filter(function (r) { return r.symbol === symbol; }).map(function (r) { return r.seq || 0; }))) + 1;
+    let list = readSaved();
+    if (target) {
+      record.seq = target.seq;
+      list = list.filter(function (r) { return r.id !== target.id; });
+    } else {
+      const counters = readCounters();
+      record.seq = Math.max.apply(null, [counters[symbol] || 0].concat(
+        list.filter(function (r) { return r.symbol === symbol; }).map(function (r) { return r.seq || 0; }))) + 1;
+    }
     list.unshift(record);
     if (!writeSaved(list)) {
       msg.classList.add('bad');
       msg.textContent = 'Could not save: this browser is not allowing local storage.';
       return;
     }
-    msg.textContent = 'Saved as ' + recLabel(record) + ' on ' + new Date(record.savedAt).toLocaleString() + '.';
+    $('loadedBanner').hidden = true;
+    setCurrent(record.id);
+    msg.textContent = (target ? 'Updated ' : 'Saved as ') + recLabel(record) + ' on ' + new Date(record.savedAt).toLocaleString() + '.';
     renderSaved();
   }
 
@@ -863,6 +903,7 @@
           '<button type="button" class="ghost danger" data-act="deleteCompany">Delete all ' + esc(rec.symbol) +
             ' valuations (' + symbolCount + ')</button>' +
           '<span class="ran"><b>' + esc(recLabel(rec)) + '</b> · Run on ' + esc(fmtDateTime(rec.savedAt)) +
+            (rec.createdAt && rec.createdAt !== rec.savedAt ? ' (first saved ' + esc(fmtDateTime(rec.createdAt)) + ')' : '') +
             (stale ? ' ' + STALE_TAG + ' More than 3 months old: rerun with current figures.' : '') + '</span>' +
         '</div>' +
         '<div class="detail-grid">' +
@@ -878,6 +919,7 @@
   }
 
   function renderSaved() {
+    updateSaveButtons();
     const all = readSaved().sort(function (a, b) { return b.savedAt < a.savedAt ? -1 : b.savedAt > a.savedAt ? 1 : 0; });
     $('savedCount').textContent = all.length ? String(all.length) : '';
     const q = $('savedSearch').value.trim().toLowerCase();
@@ -913,8 +955,9 @@
     const banner = $('loadedBanner');
     banner.hidden = false;
     banner.textContent = 'Loaded ' + recLabel(rec) + (rec.name ? ' (' + rec.name + ')' : '') + ', saved ' + fmtDateTime(rec.savedAt) +
-      '. Automatic rates are off so the saved figures are used; tick them again for today’s rates.';
+      '. Automatic rates are off so the saved figures are used; tick them again for today’s rates. "Save changes" now updates this valuation; "Save as new" adds another.';
     $('saveMsg').textContent = '';
+    setCurrent(rec.id);
     compute();
     showTab('calc');
     window.scrollTo(0, 0);
@@ -1183,7 +1226,8 @@
   }
 
   function initSaved() {
-    $('saveBtn').addEventListener('click', saveValuation);
+    $('saveBtn').addEventListener('click', function () { saveValuation(false); });
+    $('saveAsBtn').addEventListener('click', function () { saveValuation(true); });
     $('symbol').addEventListener('blur', function () { $('symbol').value = $('symbol').value.trim().toUpperCase(); save(); });
     $('savedSearch').addEventListener('input', renderSaved);
     $('calc').addEventListener('input', function () { $('saveMsg').textContent = ''; });
@@ -1220,11 +1264,12 @@
     $('unit').addEventListener('change', compute);
     // A rate belongs to one currency: clear it when the currency changes.
     $('currency').addEventListener('change', function () { $('fxRate').value = ''; compute(); });
-    $('loadExample').addEventListener('click', function () { load(EXAMPLE); $('loadedBanner').hidden = true; compute(); });
+    $('loadExample').addEventListener('click', function () { load(EXAMPLE); $('loadedBanner').hidden = true; setCurrent(null); compute(); });
     $('clearAll').addEventListener('click', function () {
       numberFields.concat(textFields).forEach(function (id) { $(id).value = ''; });
       $('currency').value = 'USD';
       $('loadedBanner').hidden = true;
+      setCurrent(null);
       checkFields.forEach(function (id) { $(id).checked = false; });
       $('years').value = 10;
       $('fadeHold').value = 5;
