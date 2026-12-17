@@ -40,6 +40,27 @@
   }
 
   /**
+   * App addition (not in the method document): growth fade.
+   *
+   * The method uses one explicit growth rate for N years, then the long-run
+   * rate. With a fade, the starting rate g is held for H years, then moves to
+   * the long-run rate g_LR in equal steps, reaching it in year N:
+   *
+   *   g_t = g                                      t = 1..H
+   *   g_t = g + (g_LR - g) (t - H) / (N - H)       t = H+1..N
+   *
+   * hold null or undefined (or H >= N) means no fade: g every year.
+   */
+  function growthPath(growth, years, gLR, hold) {
+    const fade = hold !== null && hold !== undefined && hold >= 0 && hold < years;
+    const out = [];
+    for (let t = 1; t <= years; t++) {
+      out.push(fade && t > hold ? growth + (gLR - growth) * (t - hold) / (years - hold) : growth);
+    }
+    return out;
+  }
+
+  /**
    * App addition (not in the method document): growth capital.
    *
    * The document's owner earnings deduct only what keeps the business at its
@@ -47,24 +68,26 @@
    * on the growth rate in each period. With E_0 = book equity that must grow
    * with the business and ROE = B_0 / E_0 (held constant):
    *
-   *   B_t  = B_0 (1+g)^t                          earnings before growth capital
-   *   OE_t = B_t (1 - g / ROE)       t = 1..N     (= B_t - E_{t-1} g)
+   *   B_t  = B_{t-1} (1+g_t)                      earnings before growth capital
+   *   OE_t = B_t (1 - g_t / ROE)     t = 1..N     each year charged for its own growth
    *   OE_{N+1} = B_N (1+g_LR) (1 - g_LR / ROE)    first year after N
    *
-   * so growth is charged at the explicit rate for N years and at the
-   * long-run rate after that. With no equity (null or 0) nothing is charged
-   * and the results are exactly as before.
+   * g_t is the explicit rate (or the faded path, see growthPath) for N years
+   * and the long-run rate after that. With no equity (null or 0) nothing is
+   * charged and the results are exactly as before.
    */
-  function cashFlows(base0, growth, years, gLR, equity) {
+  function cashFlows(base0, growth, years, gLR, equity, fadeHold) {
     const charge = equity > 0 && base0 > 0;
     const roe = charge ? base0 / equity : null;
+    const rates = growthPath(growth, years, gLR, fadeHold);
     const coupons = [];
     const bases = [];
     const growthCapital = [];
     let b = base0;
     for (let t = 1; t <= years; t++) {
-      b = b * (1 + growth);
-      const cap = charge ? b * growth / roe : 0;
+      const gt = rates[t - 1];
+      b = b * (1 + gt);
+      const cap = charge ? b * gt / roe : 0;
       bases.push(b);
       growthCapital.push(cap);
       coupons.push(b - cap);
@@ -75,6 +98,7 @@
       coupons: coupons,
       bases: bases,
       growthCapital: growthCapital,
+      growthRates: rates,
       roe: roe,
       terminalCoupon: bNext - terminalGrowthCapital,   // OE_{N+1}
       terminalGrowthCapital: terminalGrowthCapital
@@ -117,14 +141,16 @@
    * Steps 4-5 - Intrinsic value = PV of owner earnings (at the long-term
    * Treasury rate, no risk premium) + excess cash. Debt is not subtracted.
    * equity (optional): book equity that must grow with the business.
+   * fadeHold (optional): years to hold the starting growth before fading.
    */
-  function intrinsicValue(oe0, growth, years, r, g, excessCash, equity) {
-    const cf = cashFlows(oe0, growth, years, g, equity);
+  function intrinsicValue(oe0, growth, years, r, g, excessCash, equity, fadeHold) {
+    const cf = cashFlows(oe0, growth, years, g, equity, fadeHold);
     const pv = presentValue(cf.coupons, r, g, cf.terminalCoupon);
     if (!pv.valid) return pv;
     pv.rows.forEach(function (row, i) {
       row.beforeGrowthCapital = cf.bases[i];
       row.growthCapital = cf.growthCapital[i];
+      row.growth = cf.growthRates[i];
     });
     return Object.assign({}, pv, {
       roe: cf.roe,
@@ -152,10 +178,10 @@
    * Returns null if no rate fits (e.g. non-positive owner earnings or price
    * at or below the excess cash).
    */
-  function impliedReturn(oe0, growth, years, g, price, excessCash, equity) {
+  function impliedReturn(oe0, growth, years, g, price, excessCash, equity, fadeHold) {
     const target = price - excessCash;
     if (!(target > 0) || !(oe0 > 0)) return null;
-    const cf = cashFlows(oe0, growth, years, g, equity);
+    const cf = cashFlows(oe0, growth, years, g, equity, fadeHold);
     const pvAt = function (k) { return presentValue(cf.coupons, k, g, cf.terminalCoupon).total; };
 
     let lo = g + 1e-9;
@@ -203,6 +229,7 @@
 
   const api = {
     cashFlows: cashFlows,
+    growthPath: growthPath,
     adrToLocalPrice: adrToLocalPrice,
     perShareToAdrUsd: perShareToAdrUsd,
     ownerEarnings: ownerEarnings,

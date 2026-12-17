@@ -51,6 +51,23 @@ cash flows. Left blank, nothing is charged and results are exactly as before,
 so older saved valuations don't change. "Additional working capital" in step
 2 is now for non-growth needs only.
 
+## Growth fade (app addition, on by default)
+
+The method uses a single explicit growth rate for N years, then the long-run
+rate. Growth rarely stops that abruptly, so by default the calculator holds
+the explicit rate for **H years** (default 5), then moves it in equal steps to
+the long-run rate, reaching it in year N:
+
+    g_t = g                                  t = 1..H
+    g_t = g + (g_LR − g) (t − H) / (N − H)   t = H+1..N
+
+Each year's growth capital is charged at that year's rate (g_t / ROE of
+earnings), so there is no jump in owner earnings after year N. The coupon
+schedule shows the growth rate for every year. Untick **Fade growth** (or hold
+for the whole period) for the method's single explicit rate. Saved valuations
+store both settings; ones saved before the fade existed load with it off, so
+their figures don't change.
+
 ## Saved valuations
 
 Enter a symbol (and optionally the company name) in the **Company** section,

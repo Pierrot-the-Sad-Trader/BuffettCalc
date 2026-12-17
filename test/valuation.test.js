@@ -130,3 +130,35 @@ test('growth capital: OE_t = B_t (1 - g/ROE) = B_t - E_t * g, with E_t = E_0 (1+
   let E = E0, B = B0;
   for (let t = 0; t < 3; t++) { B *= 1 + g; E *= 1 + g; close(iv.rows[t].ownerEarnings, B - E * g); }
 });
+
+test('growth fade: path holds, then steps evenly to the long-run rate by year N', () => {
+  const p = V.growthPath(0.06, 10, 0.02, 5);
+  for (let t = 0; t < 5; t++) close(p[t], 0.06);
+  [0.052, 0.044, 0.036, 0.028, 0.02].forEach((x, i) => close(p[5 + i], x));
+  const lin = V.growthPath(0.06, 10, 0.02, 0);
+  close(lin[0], 0.056); close(lin[9], 0.02);
+  // no fade: hold missing or covering the whole period
+  for (const h of [undefined, null, 10, 12]) V.growthPath(0.06, 10, 0.02, h).forEach((x) => close(x, 0.06));
+});
+
+test('growth fade: AWR at 6% growth, hold 5 years', () => {
+  const shares = 39.64;
+  const iv = V.intrinsicValue(141.877, 0.06, 10, 0.0524, 0.0208, 0, 1143, 5);
+  close(iv.intrinsicValue / shares, 114.53, 5e-3);
+  // flat (no fade) is unchanged
+  close(V.intrinsicValue(141.877, 0.06, 10, 0.0524, 0.0208, 0, 1143).intrinsicValue / shares, 122.67, 5e-3);
+  // each year is charged at its own growth rate
+  const roe = 141.877 / 1143;
+  iv.rows.forEach((row) => close(row.growthCapital, row.beforeGrowthCapital * row.growth / roe));
+});
+
+test('growth fade: value still rises with growth when ROE > r', () => {
+  const at = (g) => V.intrinsicValue(141.877, g, 10, 0.0524, 0.0208, 0, 1143, 5).intrinsicValue;
+  assert.ok(at(0.02) < at(0.04) && at(0.04) < at(0.06) && at(0.06) < at(0.08));
+});
+
+test('growth fade: implied return uses the faded cash flows', () => {
+  const price = 100 * 39.64;
+  const k = V.impliedReturn(141.877, 0.06, 10, 0.0208, price, 0, 1143, 5);
+  close(V.intrinsicValue(141.877, 0.06, 10, k, 0.0208, 0, 1143, 5).intrinsicValue, price, 1e-3);
+});

@@ -10,12 +10,12 @@
     'otherNonCash', 'maintenanceCapex', 'extraWorkingCapital',
     'growth', 'years', 'terminalGrowth', 'treasury',
     'excessCash', 'shares', 'mos', 'price', 'floor',
-    'retained', 'mvStart', 'mvEnd', 'fxRate', 'adrRatio', 'adrPrice', 'growthEquity'
+    'retained', 'mvStart', 'mvEnd', 'fxRate', 'adrRatio', 'adrPrice', 'growthEquity', 'fadeHold'
   ];
   const checkFields = ['competence', 'highReturns', 'littleDebt', 'moat', 'management', 'adr'];
   const textFields = ['symbol', 'companyName', 'currency'];
   // Settings: kept when loading the example or clearing.
-  const settingFields = ['autoTreasury', 'autoInflation', 'autoFx'];
+  const settingFields = ['autoTreasury', 'autoInflation', 'autoFx', 'fadeGrowth'];
 
   // Reporting currencies. Rates for the ones marked ecb update automatically;
   // the rest need the exchange rate entered by hand.
@@ -142,7 +142,7 @@
     netIncome: 1000, oneTimeGains: 60, oneTimeCharges: 0,
     depreciationAmortization: 300, otherNonCash: 20,
     maintenanceCapex: 260, extraWorkingCapital: 30,
-    growth: 5, years: 10, terminalGrowth: 2.5, treasury: 4.75,
+    growth: 5, years: 10, terminalGrowth: 2.5, treasury: 4.75, fadeHold: 5,
     excessCash: 500, shares: 200, mos: 25, price: 180, floor: 10,
     retained: 4000, mvStart: 20000, mvEnd: 27000,
     competence: true, highReturns: true, littleDebt: true, moat: true, management: true,
@@ -255,7 +255,14 @@
     // Growth capital (app addition): book equity that must grow with the business.
     const equityIn = read('growthEquity');
     const equity = equityIn !== null && equityIn > 0 ? equityIn : null;
-    showGrowthCapital(oe0, equity, growth, g, r, years);
+    // Growth fade (app addition): hold the explicit rate, then move to the long-run rate.
+    const fadeOn = $('fadeGrowth').checked;
+    const holdIn = read('fadeHold');
+    $('fadeFields').hidden = !fadeOn;
+    const holdOk = holdIn !== null && holdIn >= 0 && Number.isInteger(holdIn);
+    const fade = fadeOn && holdOk ? holdIn : null;
+    showFade(fadeOn, fade, holdOk, growth, years, g);
+    showGrowthCapital(oe0, equity, growth, g, r, years, fade);
 
     const missing = [];
     if (!oeReady) missing.push('net income, D&A and maintenance capex (step 2)');
@@ -263,6 +270,7 @@
     if (years === null || years < 1 || !Number.isInteger(years)) missing.push('a whole number of years (step 3)');
     if (g === null) missing.push('long-run growth (step 3)');
     if (r === null) missing.push('Treasury yield (step 4)');
+    if (fadeOn && !holdOk) missing.push('a whole number of years to hold the explicit growth rate (step 3), or turn the fade off');
 
     const err = $('errMsg');
     clearResults();
@@ -271,7 +279,7 @@
       err.textContent = 'To value the business, enter ' + missing.join('; ') + '.';
       return;
     }
-    const iv = V.intrinsicValue(oe0, growth, years, r, g, excessCash, equity);
+    const iv = V.intrinsicValue(oe0, growth, years, r, g, excessCash, equity, fade);
     if (!iv.valid) {
       err.hidden = false;
       err.textContent = iv.reason + ' A long-run rate at or above the Treasury yield implies infinite value.';
@@ -338,7 +346,7 @@
     // Step 7
     let k = null;
     if (hasShares && price !== null) {
-      k = V.impliedReturn(oe0, growth, years, g, price * shares, excessCash, equity);
+      k = V.impliedReturn(oe0, growth, years, g, price * shares, excessCash, equity, fade);
       $('rK').textContent = k === null ? 'no rate fits' : rate(k);
     }
 
@@ -382,7 +390,7 @@
     }
 
     renderSchedule(iv);
-    renderSensitivity(oe0, growth, years, r, g, excessCash, shares, price, equity);
+    renderSensitivity(oe0, growth, years, r, g, excessCash, shares, price, equity, fade);
 
     const retReady = ret && read('mvStart') !== null && read('mvEnd') !== null;
     last = {
@@ -404,7 +412,7 @@
         adr: adr,
         returnOnEquity: iv.roe,
         schedule: iv.rows.map(function (row) {
-          return { year: row.year, beforeGrowthCapital: row.beforeGrowthCapital, growthCapital: row.growthCapital,
+          return { year: row.year, growth: row.growth, beforeGrowthCapital: row.beforeGrowthCapital, growthCapital: row.growthCapital,
             ownerEarnings: row.ownerEarnings, presentValue: row.presentValue };
         })
       },
@@ -443,18 +451,18 @@
 
   function renderSchedule(iv) {
     const withCap = iv.roe !== null && iv.roe !== undefined;
-    document.querySelector('#schedule thead').innerHTML = '<tr><th>Year</th>' +
+    document.querySelector('#schedule thead').innerHTML = '<tr><th>Year</th><th>Growth</th>' +
       (withCap ? '<th>Before growth capital</th><th>Growth capital</th>' : '') +
       '<th>Owner earnings</th><th>Discount factor</th><th>Present value</th></tr>';
     const body = document.querySelector('#schedule tbody');
     iv.rows.forEach(function (row) {
       const tr = document.createElement('tr');
-      tr.innerHTML = '<td>' + row.year + '</td>' +
+      tr.innerHTML = '<td>' + row.year + '</td><td>' + rate(row.growth, 2) + '</td>' +
         (withCap ? '<td>' + money(row.beforeGrowthCapital) + '</td><td>' + money(-row.growthCapital) + '</td>' : '') +
         '<td>' + money(row.ownerEarnings) + '</td><td>' + row.discountFactor.toFixed(4) + '</td><td>' + money(row.presentValue) + '</td>';
       body.appendChild(tr);
     });
-    const span = withCap ? 5 : 3;
+    const span = withCap ? 6 : 4;
     const N = iv.rows.length;
     document.querySelector('#schedule tfoot').innerHTML =
       '<tr><td colspan="' + span + '">Value after year ' + N + ' (' + money(iv.terminalValue) + ' at year ' + N +
@@ -465,7 +473,32 @@
   }
 
   // Step 3 readout for growth capital: return on equity and what growth costs.
-  function showGrowthCapital(oe0, equity, growth, gLR, r, years) {
+  // Step 3 readout for the growth fade: the yearly growth rates it produces.
+  function showFade(on, hold, holdOk, growth, years, gLR) {
+    const out = $('fadeOut');
+    const warn = $('fadeWarn');
+    out.hidden = true;
+    warn.hidden = true;
+    if (!on) return;
+    if (!holdOk) {
+      warn.hidden = false;
+      warn.textContent = 'Enter a whole number of years (0 or more) to hold the explicit rate.';
+      return;
+    }
+    if (growth === null || gLR === null || !(years >= 1) || !Number.isInteger(years)) return;
+    if (hold >= years) {
+      warn.hidden = false;
+      warn.textContent = 'The hold covers the whole ' + years + '-year explicit period, so growth does not fade.';
+      return;
+    }
+    const path = V.growthPath(growth, years, gLR, hold);
+    const steps = path.slice(hold).map(function (x) { return rate(x, 2); }).join(' → ');
+    out.textContent = 'Growth by year: ' + (hold > 0 ? rate(growth, 2) + ' in years 1–' + hold + ', then ' : '') +
+      steps + ' in years ' + (hold + 1) + '–' + years + ', then ' + rate(gLR, 2) + ' after year ' + years + '.';
+    out.hidden = false;
+  }
+
+  function showGrowthCapital(oe0, equity, growth, gLR, r, years, fade) {
     const out = $('growthCapOut');
     const warn = $('growthWarn');
     $('growthFreeNote').hidden = equity !== null;
@@ -479,13 +512,12 @@
     }
     const roe = oe0 / equity;
     const rows = [['Return on equity (owner earnings ÷ equity)', rate(roe)]];
-    if (growth !== null) {
-      rows.push(['Year 1 growth capital (' + rate(growth, 1) + ' growth)', money(oe0 * (1 + growth) * growth / roe) +
-        ' (' + rate(growth / roe, 0) + ' of earnings)']);
-    }
-    if (gLR !== null && growth !== null && years) {
-      const bNext = oe0 * Math.pow(1 + growth, years) * (1 + gLR);
-      rows.push(['Growth capital after year ' + years + ' (' + rate(gLR, 2) + ' growth)', money(bNext * gLR / roe) +
+    if (growth !== null && gLR !== null && years >= 1 && Number.isInteger(years)) {
+      const cf = V.cashFlows(oe0, growth, years, gLR, equity, fade);
+      const g1 = cf.growthRates[0];
+      rows.push(['Year 1 growth capital (' + rate(g1, 1) + ' growth)', money(cf.growthCapital[0]) +
+        ' (' + rate(g1 / roe, 0) + ' of earnings)']);
+      rows.push(['Growth capital after year ' + years + ' (' + rate(gLR, 2) + ' growth)', money(cf.terminalGrowthCapital) +
         ' (' + rate(gLR / roe, 0) + ' of earnings)']);
     }
     out.innerHTML = rows.map(function (x) { return '<div><span>' + x[0] + '</span><b>' + x[1] + '</b></div>'; }).join('');
@@ -497,7 +529,7 @@
     if (msgs.length) { warn.hidden = false; warn.textContent = msgs.join(' '); }
   }
 
-  function renderSensitivity(oe0, growth, years, r, g, cash, shares, price, equity) {
+  function renderSensitivity(oe0, growth, years, r, g, cash, shares, price, equity, fade) {
     const table = $('sens');
     const perShareMode = shares !== null && shares > 0;
     const rSteps = [-0.01, -0.005, 0, 0.005, 0.01];
@@ -509,7 +541,7 @@
       const rr = r + dr;
       html += '<tr><th' + (dr === 0 ? ' class="base"' : '') + '>' + rate(rr, 2) + '</th>';
       gSteps.forEach(function (dg) {
-        const res = V.intrinsicValue(oe0, growth + dg, years, rr, g, cash, equity);
+        const res = V.intrinsicValue(oe0, growth + dg, years, rr, g, cash, equity, fade);
         let cell = 'n/a';
         let cls = '';
         if (res.valid) {
@@ -757,6 +789,9 @@
     const settings =
       '<tr><th>30-year Treasury yield auto-filled</th><td>' + (rec.inputs.autoTreasury ? 'Yes' : 'No') + '</td></tr>' +
       '<tr><th>Long-run growth from breakeven inflation</th><td>' + (rec.inputs.autoInflation ? 'Yes' : 'No') + '</td></tr>' +
+      '<tr><th>Growth fades to the long-run rate</th><td>' + (rec.inputs.fadeGrowth
+        ? 'Yes, explicit rate held ' + esc(String(rec.inputs.fadeHold)) + ' year' + (Number(rec.inputs.fadeHold) === 1 ? '' : 's')
+        : 'No') + '</td></tr>' +
       (rec.inputs.ratesAsOf ? '<tr><th>Treasury rates as of</th><td>' + esc(fmtDate(rec.inputs.ratesAsOf)) + '</td></tr>' : '') +
       '<tr><th>Money unit</th><td>' + esc({ M: 'millions', B: 'billions', K: 'thousands', '': 'units' }[u] || u) + '</td></tr>';
 
@@ -799,8 +834,9 @@
     ].map(function (x) { return '<tr><th>' + esc(x[0]) + '</th><td>' + esc(x[1]) + '</td></tr>'; }).join('') : '';
 
     const capCol = (R.schedule || []).some(function (row) { return row.growthCapital > 0; });
+    const growthCol = (R.schedule || []).some(function (row) { return typeof row.growth === 'number'; });
     const schedule = (R.schedule || []).map(function (row) {
-      return '<tr><td>' + row.year + '</td>' + (capCol ? '<td>' + esc(money_(-row.growthCapital)) + '</td>' : '') +
+      return '<tr><td>' + row.year + '</td>' + (growthCol ? '<td>' + (typeof row.growth === 'number' ? rate(row.growth, 2) : '–') + '</td>' : '') + (capCol ? '<td>' + esc(money_(-row.growthCapital)) + '</td>' : '') +
         '<td>' + esc(money_(row.ownerEarnings)) + '</td><td>' + esc(money_(row.presentValue)) + '</td></tr>';
     }).join('');
 
@@ -835,7 +871,7 @@
             '<h3>Results' + (foreign ? ' (' + esc(cur) + ')' : '') + '</h3><table class="kv">' + results + '</table>' +
             (adrRows ? '<h3>Per ADR (US $)</h3><table class="kv">' + adrRows + '</table>' : '') +
             (usdRows ? '<h3>In US dollars</h3><table class="kv">' + usdRows + '</table>' : '') + '</section>' +
-          '<section><h3>Coupon schedule</h3><table class="kv sched"><thead><tr><th>Year</th>' + (capCol ? '<th>Growth capital</th>' : '') + '<th>Owner earnings</th><th>Present value</th></tr></thead><tbody>' + schedule + '</tbody></table></section>' +
+          '<section><h3>Coupon schedule</h3><table class="kv sched"><thead><tr><th>Year</th>' + (growthCol ? '<th>Growth</th>' : '') + (capCol ? '<th>Growth capital</th>' : '') + '<th>Owner earnings</th><th>Present value</th></tr></thead><tbody>' + schedule + '</tbody></table></section>' +
         '</div>' +
       '</div>' +
     '</details>';
@@ -872,6 +908,8 @@
     // Use the saved rates, not today's: turn the auto-update settings off.
     $('autoTreasury').checked = false;
     $('autoInflation').checked = false;
+    // Saves made before the fade existed used one explicit growth rate.
+    if (rec.inputs.fadeGrowth === undefined) $('fadeGrowth').checked = false;
     const banner = $('loadedBanner');
     banner.hidden = false;
     banner.textContent = 'Loaded ' + recLabel(rec) + (rec.name ? ' (' + rec.name + ')' : '') + ', saved ' + fmtDateTime(rec.savedAt) +
@@ -1189,6 +1227,7 @@
       $('loadedBanner').hidden = true;
       checkFields.forEach(function (id) { $(id).checked = false; });
       $('years').value = 10;
+      $('fadeHold').value = 5;
       $('floor').value = 10;
       compute();
     });

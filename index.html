@@ -120,8 +120,20 @@
         </ul>
         <p class="warn" id="yearsWarn" hidden>This period is outside the usual 5 to 10 years.</p>
 
+        <h3>Fade growth to the long-run rate <em class="conv app">App addition</em></h3>
+        <p class="why">High growth rarely stops all at once. With the fade on, the explicit rate is held for the years you choose, then moves in equal steps to the long-run rate, reaching it in the last explicit year. Turn it off for the method's single explicit rate.</p>
+        <label class="check toggle">
+          <input type="checkbox" id="fadeGrowth" checked>
+          <span>Fade growth from the explicit rate to the long-run rate over the explicit period.</span>
+        </label>
+        <div class="grid" id="fadeFields">
+          <label>Hold the explicit rate for, years<input type="number" step="1" min="0" id="fadeHold" value="5"></label>
+        </div>
+        <p class="live" id="fadeOut" hidden></p>
+        <p class="warn" id="fadeWarn" hidden></p>
+
         <h3>Capital needed to grow <em class="conv app">App addition</em></h3>
-        <p class="why">Growth usually needs more capital. Enter the book equity that must grow with the business, and each year is charged for the growth it gets: the explicit rate for the first period, the long-run rate after that. Leave it blank to treat growth as free.</p>
+        <p class="why">Growth usually needs more capital. Enter the book equity that must grow with the business, and each year is charged for the growth it gets at that year's growth rate, including the long-run rate after the explicit period. Leave it blank to treat growth as free.</p>
         <div class="grid">
           <label>Book equity that must grow with the business<input type="number" step="any" min="0" id="growthEquity" placeholder="blank = growth is free"></label>
         </div>
@@ -287,9 +299,15 @@ N = explicit growth period, often 10 years                    [Convention]
 
 with growth capital                                           [App addition]
   E_0 = book equity that must grow; ROE = OE_0 / E_0
-  OE_t     = OE_0 (1 + g_x)^t * (1 - g_x / ROE)       t = 1..N, g_x = explicit growth
-  OE_(N+1) = OE_0 (1 + g_x)^N (1 + g) * (1 - g / ROE)
+  B_t      = B_(t-1) (1 + g_t), B_0 = OE_0                 earnings before growth capital
+  OE_t     = B_t * (1 - g_t / ROE)                     t = 1..N
+  OE_(N+1) = B_N (1 + g) * (1 - g / ROE)
   terminal value = OE_(N+1) / (r - g), in place of OE_N * (1 + g) / (r - g)
+
+growth fade                                                   [App addition]
+  g_t = g_x                                            t = 1..H (hold years)
+  g_t = g_x + (g - g_x) (t - H) / (N - H)              t = H+1..N, reaching g in year N
+  fade off: g_t = g_x every year (the method's single explicit rate)
 
 buy only if price &lt;= intrinsic value * (1 - margin of safety)
 
