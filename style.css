@@ -294,3 +294,7 @@ fieldset.mode legend { font-size: .8rem; color: var(--muted); padding: 0 6px; }
 #conflictTable .choice .check { margin: 2px 0; font-size: .9rem; }
 .conflicts .detail-actions { margin: 14px 0 0; }
 .saved-item .seq { margin-left: 4px; font-weight: 600; color: var(--ink); }
+.conv.app { color: var(--accent); background: var(--accent-soft); }
+#growthCapOut { flex-direction: column; align-items: stretch; gap: 4px; font-size: .9rem; }
+#growthCapOut div { display: flex; justify-content: space-between; gap: 12px; }
+#growthCapOut b { font-variant-numeric: tabular-nums; }

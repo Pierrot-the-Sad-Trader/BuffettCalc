@@ -28,6 +28,29 @@ Inputs are saved in your browser's local storage.
 The sensitivity grid illustrates "roughly right rather than precisely wrong":
 value per share across ±1 pt of Treasury yield and ±4 pts of explicit growth.
 
+## Growth capital (app addition)
+
+The method document's owner earnings deduct only the capital that keeps the
+business at its current size, so on their own they treat growth as free.
+Entering the cost of growth as a fixed "additional working capital" amount is
+also wrong: it charges for the explicit growth rate forever, even though growth
+drops to the long-run rate after year N. A business earning well above the
+discount rate would then look *less* valuable the faster it grows.
+
+Step 3 has an optional **Book equity that must grow with the business**
+(E₀). With ROE = owner earnings ÷ E₀, held constant:
+
+    OE_t     = OE_0 (1 + g)^t (1 − g / ROE)          t = 1..N
+    OE_(N+1) = OE_0 (1 + g)^N (1 + g_LR) (1 − g_LR / ROE)
+    terminal value = OE_(N+1) / (r − g_LR)
+
+so each period pays for the growth it actually gets. Growth then adds value
+when ROE is above the discount rate and lowers it when ROE is below. The
+implied return, the sensitivity grid and the coupon schedule all use the same
+cash flows. Left blank, nothing is charged and results are exactly as before,
+so older saved valuations don't change. "Additional working capital" in step
+2 is now for non-growth needs only.
+
 ## Saved valuations
 
 Enter a symbol (and optionally the company name) in the **Company** section,

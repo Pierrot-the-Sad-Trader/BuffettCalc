@@ -81,3 +81,52 @@ test('ADR conversions', () => {
   assert.equal(V.adrToLocalPrice(100, 0.9, 0), null);
   assert.equal(V.perShareToAdrUsd(180, null, 0.5), null);
 });
+
+/* Growth capital: expected values from the growth-capital fix report
+   (r 5.24%, long-run 2.08%, N 10, margin of safety 25%, no excess cash). */
+const R_ = 0.0524, GL = 0.0208;
+function check(B0, E0, shares, price, rows) {
+  for (const [g, y1, ps, buy, k] of rows) {
+    const iv = V.intrinsicValue(B0, g, 10, R_, GL, 0, E0);
+    close(iv.rows[0].ownerEarnings, y1, 5e-4);
+    close(iv.intrinsicValue / shares, ps, 5e-4);
+    close(V.maxBuyPrice(iv.intrinsicValue / shares, 0.25), buy, 5e-4);
+    close(V.impliedReturn(B0, g, 10, GL, price * shares, 0, E0), k, 5e-3);
+  }
+}
+
+test('growth capital: AWR expected results', () => {
+  check(141.877, 1143, 39.64, 89.48, [
+    [0, 141.88, 85.07, 63.80, 0.0507], [0.02, 121.40, 95.78, 71.84, 0.0546], [0.04, 100.00, 108.23, 81.17, 0.0586],
+    [0.06, 77.69, 122.67, 92.00, 0.0625], [0.08, 54.47, 139.39, 104.55, 0.0664]]);
+});
+
+test('growth capital: ED expected results', () => {
+  check(2184, 26295, 371.0, 113.53, [
+    [0, 2184.00, 130.46, 97.85, 0.0577], [0.03, 1437.00, 148.42, 111.32, 0.0616], [0.04, 1177.49, 155.22, 116.41, 0.0628]]);
+});
+
+test('growth capital: value rises with growth when ROE > r, falls when ROE < r', () => {
+  const at = (E0, g) => V.intrinsicValue(100, g, 10, 0.05, 0.02, 0, E0).intrinsicValue;
+  // ROE 10% > 5%
+  assert.ok(at(1000, 0.02) < at(1000, 0.04) && at(1000, 0.04) < at(1000, 0.06));
+  // ROE 4% < 5%
+  assert.ok(at(2500, 0.02) > at(2500, 0.04) && at(2500, 0.04) > at(2500, 0.06));
+});
+
+test('growth capital: blank equity leaves results unchanged', () => {
+  const a = V.intrinsicValue(970, 0.05, 10, 0.0524, 0.0208, 500);
+  for (const e of [undefined, null, 0, '']) {
+    close(V.intrinsicValue(970, 0.05, 10, 0.0524, 0.0208, 500, e).intrinsicValue, a.intrinsicValue);
+  }
+  // matches the formula-summary terminal value OE_N (1+g) / (r-g)
+  const oeN = a.rows[9].ownerEarnings;
+  close(a.terminalValue, oeN * 1.0208 / (0.0524 - 0.0208));
+});
+
+test('growth capital: OE_t = B_t (1 - g/ROE) = B_t - E_t * g, with E_t = E_0 (1+g)^t', () => {
+  const B0 = 100, E0 = 800, g = 0.05;
+  const iv = V.intrinsicValue(B0, g, 3, 0.06, 0.02, 0, E0);
+  let E = E0, B = B0;
+  for (let t = 0; t < 3; t++) { B *= 1 + g; E *= 1 + g; close(iv.rows[t].ownerEarnings, B - E * g); }
+});

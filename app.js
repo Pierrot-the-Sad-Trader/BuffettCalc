@@ -10,7 +10,7 @@
     'otherNonCash', 'maintenanceCapex', 'extraWorkingCapital',
     'growth', 'years', 'terminalGrowth', 'treasury',
     'excessCash', 'shares', 'mos', 'price', 'floor',
-    'retained', 'mvStart', 'mvEnd', 'fxRate', 'adrRatio', 'adrPrice'
+    'retained', 'mvStart', 'mvEnd', 'fxRate', 'adrRatio', 'adrPrice', 'growthEquity'
   ];
   const checkFields = ['competence', 'highReturns', 'littleDebt', 'moat', 'management', 'adr'];
   const textFields = ['symbol', 'companyName', 'currency'];
@@ -252,6 +252,11 @@
 
     $('yearsWarn').hidden = years === null || (years >= 5 && years <= 10);
 
+    // Growth capital (app addition): book equity that must grow with the business.
+    const equityIn = read('growthEquity');
+    const equity = equityIn !== null && equityIn > 0 ? equityIn : null;
+    showGrowthCapital(oe0, equity, growth, g, r, years);
+
     const missing = [];
     if (!oeReady) missing.push('net income, D&A and maintenance capex (step 2)');
     if (growth === null) missing.push('explicit growth rate (step 3)');
@@ -266,7 +271,7 @@
       err.textContent = 'To value the business, enter ' + missing.join('; ') + '.';
       return;
     }
-    const iv = V.intrinsicValue(oe0, growth, years, r, g, excessCash);
+    const iv = V.intrinsicValue(oe0, growth, years, r, g, excessCash, equity);
     if (!iv.valid) {
       err.hidden = false;
       err.textContent = iv.reason + ' A long-run rate at or above the Treasury yield implies infinite value.';
@@ -333,7 +338,7 @@
     // Step 7
     let k = null;
     if (hasShares && price !== null) {
-      k = V.impliedReturn(oe0, growth, years, g, price * shares, excessCash);
+      k = V.impliedReturn(oe0, growth, years, g, price * shares, excessCash, equity);
       $('rK').textContent = k === null ? 'no rate fits' : rate(k);
     }
 
@@ -366,13 +371,18 @@
     if (ret && read('mvStart') !== null && read('mvEnd') !== null) {
       verdict(list, ret.passes, 'Retained-earnings test: ' + ratio(ret.perDollar) + ' of market value per ' + ratio(1) + ' retained.');
     }
+    if (iv.roe !== null && iv.roe !== undefined) {
+      if (growth >= iv.roe) verdict(list, false, 'Step 3: explicit growth of ' + rate(growth, 1) + ' is at or above the return on equity (' +
+        rate(iv.roe, 1) + '), so growth uses up all the owner earnings.');
+      else if (iv.roe < r) verdict(list, null, 'Step 3: return on equity (' + rate(iv.roe, 1) + ') is below the Treasury yield, so faster growth lowers the value.');
+    }
     if (iv.pvTerminal / iv.total > 0.75) {
       verdict(list, null, 'Over three quarters of the value comes after year ' + years +
         '. Small changes in the Treasury rate or long-run growth move it a lot.');
     }
 
     renderSchedule(iv);
-    renderSensitivity(oe0, growth, years, r, g, excessCash, shares, price);
+    renderSensitivity(oe0, growth, years, r, g, excessCash, shares, price, equity);
 
     const retReady = ret && read('mvStart') !== null && read('mvEnd') !== null;
     last = {
@@ -392,7 +402,11 @@
         currency: CUR,
         usd: usd,
         adr: adr,
-        schedule: iv.rows.map(function (row) { return { year: row.year, ownerEarnings: row.ownerEarnings, presentValue: row.presentValue }; })
+        returnOnEquity: iv.roe,
+        schedule: iv.rows.map(function (row) {
+          return { year: row.year, beforeGrowthCapital: row.beforeGrowthCapital, growthCapital: row.growthCapital,
+            ownerEarnings: row.ownerEarnings, presentValue: row.presentValue };
+        })
       },
       checks: buildChecks({
         competent: competent, oe0: oe0, price: price, buyPS: buyPS, k: k, r: r, floor: floor,
@@ -428,20 +442,62 @@
   }
 
   function renderSchedule(iv) {
+    const withCap = iv.roe !== null && iv.roe !== undefined;
+    document.querySelector('#schedule thead').innerHTML = '<tr><th>Year</th>' +
+      (withCap ? '<th>Before growth capital</th><th>Growth capital</th>' : '') +
+      '<th>Owner earnings</th><th>Discount factor</th><th>Present value</th></tr>';
     const body = document.querySelector('#schedule tbody');
     iv.rows.forEach(function (row) {
       const tr = document.createElement('tr');
-      tr.innerHTML = '<td>' + row.year + '</td><td>' + money(row.ownerEarnings) + '</td><td>' +
-        row.discountFactor.toFixed(4) + '</td><td>' + money(row.presentValue) + '</td>';
+      tr.innerHTML = '<td>' + row.year + '</td>' +
+        (withCap ? '<td>' + money(row.beforeGrowthCapital) + '</td><td>' + money(-row.growthCapital) + '</td>' : '') +
+        '<td>' + money(row.ownerEarnings) + '</td><td>' + row.discountFactor.toFixed(4) + '</td><td>' + money(row.presentValue) + '</td>';
       body.appendChild(tr);
     });
+    const span = withCap ? 5 : 3;
+    const N = iv.rows.length;
     document.querySelector('#schedule tfoot').innerHTML =
-      '<tr><td colspan="3">Value after year ' + iv.rows.length + ' (' + money(iv.terminalValue) + ' at year ' + iv.rows.length + ')</td><td>' + money(iv.pvTerminal) + '</td></tr>' +
-      '<tr><td colspan="3">Excess cash</td><td>' + money(iv.excessCash) + '</td></tr>' +
-      '<tr class="total"><td colspan="3">Intrinsic value</td><td>' + money(iv.intrinsicValue) + '</td></tr>';
+      '<tr><td colspan="' + span + '">Value after year ' + N + ' (' + money(iv.terminalValue) + ' at year ' + N +
+        (withCap ? '; year ' + (N + 1) + ' owner earnings ' + money(iv.terminalCoupon) + ' after ' + money(iv.terminalGrowthCapital) + ' growth capital' : '') +
+        ')</td><td>' + money(iv.pvTerminal) + '</td></tr>' +
+      '<tr><td colspan="' + span + '">Excess cash</td><td>' + money(iv.excessCash) + '</td></tr>' +
+      '<tr class="total"><td colspan="' + span + '">Intrinsic value</td><td>' + money(iv.intrinsicValue) + '</td></tr>';
   }
 
-  function renderSensitivity(oe0, growth, years, r, g, cash, shares, price) {
+  // Step 3 readout for growth capital: return on equity and what growth costs.
+  function showGrowthCapital(oe0, equity, growth, gLR, r, years) {
+    const out = $('growthCapOut');
+    const warn = $('growthWarn');
+    $('growthFreeNote').hidden = equity !== null;
+    out.hidden = true;
+    warn.hidden = true;
+    if (equity === null) return;
+    if (!(oe0 > 0)) {
+      warn.hidden = false;
+      warn.textContent = 'Owner earnings must be positive to measure the return on equity, so no growth capital is charged.';
+      return;
+    }
+    const roe = oe0 / equity;
+    const rows = [['Return on equity (owner earnings ÷ equity)', rate(roe)]];
+    if (growth !== null) {
+      rows.push(['Year 1 growth capital (' + rate(growth, 1) + ' growth)', money(oe0 * (1 + growth) * growth / roe) +
+        ' (' + rate(growth / roe, 0) + ' of earnings)']);
+    }
+    if (gLR !== null && growth !== null && years) {
+      const bNext = oe0 * Math.pow(1 + growth, years) * (1 + gLR);
+      rows.push(['Growth capital after year ' + years + ' (' + rate(gLR, 2) + ' growth)', money(bNext * gLR / roe) +
+        ' (' + rate(gLR / roe, 0) + ' of earnings)']);
+    }
+    out.innerHTML = rows.map(function (x) { return '<div><span>' + x[0] + '</span><b>' + x[1] + '</b></div>'; }).join('');
+    out.hidden = false;
+    const msgs = [];
+    if (growth !== null && growth >= roe) msgs.push('Explicit growth is at or above the return on equity: growth at this rate uses up all the owner earnings and destroys value.');
+    if (gLR !== null && gLR >= roe) msgs.push('Long-run growth is at or above the return on equity, so the value after year ' + years + ' is zero or negative.');
+    if (r !== null && roe < r && !msgs.length) msgs.push('Return on equity is below the Treasury yield, so faster growth lowers the value.');
+    if (msgs.length) { warn.hidden = false; warn.textContent = msgs.join(' '); }
+  }
+
+  function renderSensitivity(oe0, growth, years, r, g, cash, shares, price, equity) {
     const table = $('sens');
     const perShareMode = shares !== null && shares > 0;
     const rSteps = [-0.01, -0.005, 0, 0.005, 0.01];
@@ -453,7 +509,7 @@
       const rr = r + dr;
       html += '<tr><th' + (dr === 0 ? ' class="base"' : '') + '>' + rate(rr, 2) + '</th>';
       gSteps.forEach(function (dg) {
-        const res = V.intrinsicValue(oe0, growth + dg, years, rr, g, cash);
+        const res = V.intrinsicValue(oe0, growth + dg, years, rr, g, cash, equity);
         let cell = 'n/a';
         let cls = '';
         if (res.valid) {
@@ -519,6 +575,7 @@
     ['growth', 'Explicit growth rate', 'pct'],
     ['years', 'Explicit growth period', 'years'],
     ['terminalGrowth', 'Long-run growth', 'pct'],
+    ['growthEquity', 'Book equity that must grow', 'money'],
     ['treasury', 'Treasury yield (discount rate)', 'pct'],
     ['excessCash', 'Excess cash', 'money'],
     ['shares', 'Shares outstanding', 'count'],
@@ -710,6 +767,7 @@
 
     const results = [
       ['Owner earnings today', money_(R.ownerEarnings)],
+      ['Return on equity (growth capital)', R.returnOnEquity ? rate(R.returnOnEquity) : 'not used (growth free)'],
       ['PV of years 1–N', money_(R.pvExplicit)],
       ['Value after year N (at year N)', money_(R.terminalValue)],
       ['PV after year N', money_(R.pvTerminal)],
@@ -740,8 +798,10 @@
       [A ? 'ADR price per share' : 'Share price', perShare(U.price, 'USD')]
     ].map(function (x) { return '<tr><th>' + esc(x[0]) + '</th><td>' + esc(x[1]) + '</td></tr>'; }).join('') : '';
 
+    const capCol = (R.schedule || []).some(function (row) { return row.growthCapital > 0; });
     const schedule = (R.schedule || []).map(function (row) {
-      return '<tr><td>' + row.year + '</td><td>' + esc(money_(row.ownerEarnings)) + '</td><td>' + esc(money_(row.presentValue)) + '</td></tr>';
+      return '<tr><td>' + row.year + '</td>' + (capCol ? '<td>' + esc(money_(-row.growthCapital)) + '</td>' : '') +
+        '<td>' + esc(money_(row.ownerEarnings)) + '</td><td>' + esc(money_(row.presentValue)) + '</td></tr>';
     }).join('');
 
     return '<details class="saved-item' + (stale ? ' is-stale' : '') + '" data-id="' + esc(rec.id) + '">' +
@@ -775,7 +835,7 @@
             '<h3>Results' + (foreign ? ' (' + esc(cur) + ')' : '') + '</h3><table class="kv">' + results + '</table>' +
             (adrRows ? '<h3>Per ADR (US $)</h3><table class="kv">' + adrRows + '</table>' : '') +
             (usdRows ? '<h3>In US dollars</h3><table class="kv">' + usdRows + '</table>' : '') + '</section>' +
-          '<section><h3>Coupon schedule</h3><table class="kv sched"><thead><tr><th>Year</th><th>Owner earnings</th><th>Present value</th></tr></thead><tbody>' + schedule + '</tbody></table></section>' +
+          '<section><h3>Coupon schedule</h3><table class="kv sched"><thead><tr><th>Year</th>' + (capCol ? '<th>Growth capital</th>' : '') + '<th>Owner earnings</th><th>Present value</th></tr></thead><tbody>' + schedule + '</tbody></table></section>' +
         '</div>' +
       '</div>' +
     '</details>';

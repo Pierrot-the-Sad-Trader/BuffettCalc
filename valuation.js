@@ -33,24 +33,61 @@
 
   /**
    * Step 3 - Estimate the coupons: OE_1..OE_N, growing from today's owner
-   * earnings at the explicit growth rate.
+   * earnings at the explicit growth rate. (Growth treated as free.)
    */
   function projectCoupons(oe0, growth, years) {
-    const out = [];
-    let oe = oe0;
+    return cashFlows(oe0, growth, years, 0, null).coupons;
+  }
+
+  /**
+   * App addition (not in the method document): growth capital.
+   *
+   * The document's owner earnings deduct only what keeps the business at its
+   * current size. Growing it usually needs more capital, and the cost depends
+   * on the growth rate in each period. With E_0 = book equity that must grow
+   * with the business and ROE = B_0 / E_0 (held constant):
+   *
+   *   B_t  = B_0 (1+g)^t                          earnings before growth capital
+   *   OE_t = B_t (1 - g / ROE)       t = 1..N     (= B_t - E_{t-1} g)
+   *   OE_{N+1} = B_N (1+g_LR) (1 - g_LR / ROE)    first year after N
+   *
+   * so growth is charged at the explicit rate for N years and at the
+   * long-run rate after that. With no equity (null or 0) nothing is charged
+   * and the results are exactly as before.
+   */
+  function cashFlows(base0, growth, years, gLR, equity) {
+    const charge = equity > 0 && base0 > 0;
+    const roe = charge ? base0 / equity : null;
+    const coupons = [];
+    const bases = [];
+    const growthCapital = [];
+    let b = base0;
     for (let t = 1; t <= years; t++) {
-      oe = oe * (1 + growth);
-      out.push(oe);
+      b = b * (1 + growth);
+      const cap = charge ? b * growth / roe : 0;
+      bases.push(b);
+      growthCapital.push(cap);
+      coupons.push(b - cap);
     }
-    return out;
+    const bNext = b * (1 + gLR);
+    const terminalGrowthCapital = charge ? bNext * gLR / roe : 0;
+    return {
+      coupons: coupons,
+      bases: bases,
+      growthCapital: growthCapital,
+      roe: roe,
+      terminalCoupon: bNext - terminalGrowthCapital,   // OE_{N+1}
+      terminalGrowthCapital: terminalGrowthCapital
+    };
   }
 
   /**
    * Present value of the coupons at discount rate r:
-   *   sum_{t=1..N} OE_t / (1+r)^t  +  [OE_N (1+g) / (r-g)] / (1+r)^N
+   *   sum_{t=1..N} OE_t / (1+r)^t  +  [OE_{N+1} / (r-g)] / (1+r)^N
+   * OE_{N+1} defaults to OE_N (1+g), the formula in the method document.
    * Returns the pieces so the UI can show them. Requires r > g.
    */
-  function presentValue(coupons, r, g) {
+  function presentValue(coupons, r, g, terminalCoupon) {
     if (!(r > g)) {
       return { valid: false, reason: 'Discount rate must be above long-run growth (r > g).' };
     }
@@ -63,7 +100,8 @@
       return { year: t, ownerEarnings: oe, discountFactor: df, presentValue: oe * df };
     });
     const oeN = N > 0 ? coupons[N - 1] : 0;
-    const terminalValue = (oeN * (1 + g)) / (r - g);
+    const next = terminalCoupon === undefined || terminalCoupon === null ? oeN * (1 + g) : terminalCoupon;
+    const terminalValue = next / (r - g);
     const pvTerminal = terminalValue / Math.pow(1 + r, N);
     return {
       valid: true,
@@ -78,12 +116,20 @@
   /**
    * Steps 4-5 - Intrinsic value = PV of owner earnings (at the long-term
    * Treasury rate, no risk premium) + excess cash. Debt is not subtracted.
+   * equity (optional): book equity that must grow with the business.
    */
-  function intrinsicValue(oe0, growth, years, r, g, excessCash) {
-    const coupons = projectCoupons(oe0, growth, years);
-    const pv = presentValue(coupons, r, g);
+  function intrinsicValue(oe0, growth, years, r, g, excessCash, equity) {
+    const cf = cashFlows(oe0, growth, years, g, equity);
+    const pv = presentValue(cf.coupons, r, g, cf.terminalCoupon);
     if (!pv.valid) return pv;
+    pv.rows.forEach(function (row, i) {
+      row.beforeGrowthCapital = cf.bases[i];
+      row.growthCapital = cf.growthCapital[i];
+    });
     return Object.assign({}, pv, {
+      roe: cf.roe,
+      terminalCoupon: cf.terminalCoupon,
+      terminalGrowthCapital: cf.terminalGrowthCapital,
       excessCash: excessCash,
       intrinsicValue: pv.total + excessCash
     });
@@ -98,7 +144,7 @@
 
   /**
    * Step 7 - Implied return k: the rate at which the same projected cash
-   * flows have a present value equal to today's price.
+   * flows (growth capital included) have a present value equal to today's price.
    *
    * The price of the whole business also buys the excess cash, so the cash
    * is netted from the price: PV(coupons at k) = price - excess cash.
@@ -106,11 +152,11 @@
    * Returns null if no rate fits (e.g. non-positive owner earnings or price
    * at or below the excess cash).
    */
-  function impliedReturn(oe0, growth, years, g, price, excessCash) {
+  function impliedReturn(oe0, growth, years, g, price, excessCash, equity) {
     const target = price - excessCash;
     if (!(target > 0) || !(oe0 > 0)) return null;
-    const coupons = projectCoupons(oe0, growth, years);
-    const pvAt = function (k) { return presentValue(coupons, k, g).total; };
+    const cf = cashFlows(oe0, growth, years, g, equity);
+    const pvAt = function (k) { return presentValue(cf.coupons, k, g, cf.terminalCoupon).total; };
 
     let lo = g + 1e-9;
     let hi = Math.max(g + 0.01, 1);
@@ -156,6 +202,7 @@
   }
 
   const api = {
+    cashFlows: cashFlows,
     adrToLocalPrice: adrToLocalPrice,
     perShareToAdrUsd: perShareToAdrUsd,
     ownerEarnings: ownerEarnings,
