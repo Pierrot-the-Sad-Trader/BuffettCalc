@@ -35,10 +35,15 @@ then press **Save valuation** in the Result panel. Each save records the date
 and time it was run, every input and setting used, the pass/fail result of
 each step, and all the numerical results including the coupon schedule.
 
+Each save gets a number within its symbol (**KO #1**, **KO #2**, ...) so
+saves of the same company can't be confused. Numbers are never reused, even
+after a save is deleted; saves made before numbering existed are numbered
+oldest first.
+
 The **Saved valuations** tab lists every save, newest first, with its date and
 headline figures (value per share, price, cost of $1, implied return and the
-margin-of-safety result). The search box filters by symbol or company name as
-you type. Click a row to see the full record, **Load into calculator** to put
+margin-of-safety result). The search box filters by symbol, save number (e.g. `KO #2`) or company
+name as you type. Click a row to see the full record, **Load into calculator** to put
 its inputs back (automatic rates are switched off so the saved rates are
 used), **Delete this valuation**, or **Delete all** valuations for that
 symbol. Valuations saved more than 3 months ago are marked **Stale**.

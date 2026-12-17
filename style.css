@@ -293,3 +293,4 @@ fieldset.mode legend { font-size: .8rem; color: var(--muted); padding: 0 6px; }
 #conflictTable .muted { color: var(--muted); font-size: .85rem; }
 #conflictTable .choice .check { margin: 2px 0; font-size: .9rem; }
 .conflicts .detail-actions { margin: 14px 0 0; }
+.saved-item .seq { margin-left: 4px; font-weight: 600; color: var(--ink); }

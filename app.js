@@ -530,14 +530,57 @@
     ['mvEnd', 'Market value at end', 'money']
   ];
 
+  // Every save carries a number that is unique within its symbol (KO #1, KO #2, ...),
+  // so two saves of the same company can always be told apart.
+  const SEQ = 'buffettcalc:seq:v1';   // highest number ever issued per symbol, so deleted numbers aren't reused
+
+  function readCounters() {
+    try { return JSON.parse(localStorage.getItem(SEQ)) || {}; } catch (e) { return {}; }
+  }
+
+  // Give any save without a valid, unique number the next free one, oldest first.
+  function numberRecords(list) {
+    const counters = readCounters();
+    const bySym = {};
+    list.forEach(function (r) { (bySym[r.symbol] = bySym[r.symbol] || []).push(r); });
+    let changed = false;
+    Object.keys(bySym).forEach(function (sym) {
+      const recs = bySym[sym].slice().sort(function (a, b) {
+        return a.savedAt < b.savedAt ? -1 : a.savedAt > b.savedAt ? 1 : String(a.id) < String(b.id) ? -1 : 1;
+      });
+      const used = {};
+      const needs = [];
+      recs.forEach(function (r) {
+        if (Number.isInteger(r.seq) && r.seq > 0 && !used[r.seq]) used[r.seq] = true;
+        else needs.push(r);
+      });
+      let next = Math.max(counters[sym] || 0, Math.max.apply(null, [0].concat(Object.keys(used).map(Number)))) + 1;
+      needs.forEach(function (r) { r.seq = next++; changed = true; });
+      const top = next - 1;
+      if ((counters[sym] || 0) < top) { counters[sym] = top; changed = true; }
+    });
+    return { list: list, counters: counters, changed: changed };
+  }
+
   function readSaved() {
-    try { const list = JSON.parse(localStorage.getItem(SAVED)); return Array.isArray(list) ? list : []; }
-    catch (e) { return []; }
+    let list;
+    try { list = JSON.parse(localStorage.getItem(SAVED)); } catch (e) { list = null; }
+    if (!Array.isArray(list)) return [];
+    const res = numberRecords(list);
+    if (res.changed) writeSaved(res.list);   // one-time numbering of older saves
+    return res.list;
   }
   function writeSaved(list) {
-    try { localStorage.setItem(SAVED, JSON.stringify(list)); return true; }
-    catch (e) { return false; }
+    const res = numberRecords(list);
+    try {
+      localStorage.setItem(SAVED, JSON.stringify(res.list));
+      localStorage.setItem(SEQ, JSON.stringify(res.counters));
+      return true;
+    } catch (e) { return false; }
   }
+
+  // "KO #2": the symbol plus the save's number.
+  function recLabel(rec) { return rec.symbol + ' #' + rec.seq; }
 
   function snapshotInputs() {
     const data = { unit: $('unit').value };
@@ -579,13 +622,16 @@
       results: last.results
     };
     const list = readSaved();
+    const counters = readCounters();
+    record.seq = Math.max.apply(null, [counters[symbol] || 0].concat(
+      list.filter(function (r) { return r.symbol === symbol; }).map(function (r) { return r.seq || 0; }))) + 1;
     list.unshift(record);
     if (!writeSaved(list)) {
       msg.classList.add('bad');
       msg.textContent = 'Could not save: this browser is not allowing local storage.';
       return;
     }
-    msg.textContent = 'Saved ' + symbol + ' on ' + new Date(record.savedAt).toLocaleString() + '.';
+    msg.textContent = 'Saved as ' + recLabel(record) + ' on ' + new Date(record.savedAt).toLocaleString() + '.';
     renderSaved();
   }
 
@@ -700,7 +746,8 @@
 
     return '<details class="saved-item' + (stale ? ' is-stale' : '') + '" data-id="' + esc(rec.id) + '">' +
       '<summary>' +
-        '<span class="sym">' + esc(rec.symbol) + '<span class="cur" title="Reporting currency">' + esc(curInfo(cur).sym.trim()) + '</span>' +
+        '<span class="sym">' + esc(rec.symbol) + '<span class="seq" title="Save number ' + rec.seq + ' for ' + esc(rec.symbol) + '">#' + rec.seq + '</span>' +
+          '<span class="cur" title="Reporting currency">' + esc(curInfo(cur).sym.trim()) + '</span>' +
           (A ? '<span class="cur adr" title="Bought through an ADR; value and price are per ADR in US dollars">ADR</span>' : '') + '</span>' +
         '<span class="co">' + esc(rec.name || '—') + '</span>' +
         '<span class="dt" data-label="Date">' + esc(fmtDateTime(rec.savedAt)) + (stale ? ' ' + STALE_TAG : '') + '</span>' +
@@ -719,7 +766,7 @@
           '<button type="button" class="ghost danger" data-act="delete">Delete this valuation</button>' +
           '<button type="button" class="ghost danger" data-act="deleteCompany">Delete all ' + esc(rec.symbol) +
             ' valuations (' + symbolCount + ')</button>' +
-          '<span class="ran">Run on ' + esc(fmtDateTime(rec.savedAt)) +
+          '<span class="ran"><b>' + esc(recLabel(rec)) + '</b> · Run on ' + esc(fmtDateTime(rec.savedAt)) +
             (stale ? ' ' + STALE_TAG + ' More than 3 months old: rerun with current figures.' : '') + '</span>' +
         '</div>' +
         '<div class="detail-grid">' +
@@ -739,7 +786,7 @@
     $('savedCount').textContent = all.length ? String(all.length) : '';
     const q = $('savedSearch').value.trim().toLowerCase();
     const shown = q ? all.filter(function (rec) {
-      return rec.symbol.toLowerCase().indexOf(q) !== -1 || (rec.name || '').toLowerCase().indexOf(q) !== -1;
+      return recLabel(rec).toLowerCase().indexOf(q) !== -1 || (rec.name || '').toLowerCase().indexOf(q) !== -1;
     }) : all;
     // Keep any open rows open across re-renders.
     const open = {};
@@ -767,7 +814,7 @@
     $('autoInflation').checked = false;
     const banner = $('loadedBanner');
     banner.hidden = false;
-    banner.textContent = 'Loaded ' + rec.symbol + (rec.name ? ' (' + rec.name + ')' : '') + ', saved ' + fmtDateTime(rec.savedAt) +
+    banner.textContent = 'Loaded ' + recLabel(rec) + (rec.name ? ' (' + rec.name + ')' : '') + ', saved ' + fmtDateTime(rec.savedAt) +
       '. Automatic rates are off so the saved figures are used; tick them again for today’s rates.';
     $('saveMsg').textContent = '';
     compute();
@@ -786,7 +833,7 @@
   function deleteValuation(id) {
     const list = readSaved();
     const rec = list.filter(function (x) { return x.id === id; })[0];
-    if (!rec || !window.confirm('Delete the ' + rec.symbol + ' valuation saved ' + fmtDateTime(rec.savedAt) + '?')) return;
+    if (!rec || !window.confirm('Delete ' + recLabel(rec) + ', saved ' + fmtDateTime(rec.savedAt) + '?')) return;
     writeSaved(list.filter(function (x) { return x.id !== id; }));
     renderSaved();
   }
@@ -916,13 +963,15 @@
     }
 
     // Append. Exact copies of a saved valuation (same id and content) are skipped.
+    // Compare content without the save number, which older exports don't have.
+    const sig = function (r) { const c = Object.assign({}, r); delete c.seq; return JSON.stringify(c); };
     const byId = {};
-    existing.forEach(function (r) { byId[r.id] = JSON.stringify(r); });
+    existing.forEach(function (r) { byId[r.id] = sig(r); });
     let duplicates = 0;
     const fresh = [];
     incoming.forEach(function (r) {
       if (byId[r.id] !== undefined) {
-        if (byId[r.id] === JSON.stringify(r)) { duplicates++; return; }
+        if (byId[r.id] === sig(r)) { duplicates++; return; }
         r = Object.assign({}, r, { id: newId() });
       }
       fresh.push(r);
@@ -952,7 +1001,7 @@
   }
   function sideSummary(list) {
     const l = latest(list);
-    return '<b>' + plural(list.length, 'valuation') + '</b><br><span class="muted">Latest ' + esc(fmtDateTime(l.savedAt)) +
+    return '<b>' + plural(list.length, 'valuation') + '</b><br><span class="muted">Latest #' + (l.seq || '?') + ', ' + esc(fmtDateTime(l.savedAt)) +
       '<br>' + esc(headline(l)) + (l.name ? '<br>' + esc(l.name) : '') + '</span>';
   }
 
