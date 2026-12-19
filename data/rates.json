@@ -1,8 +1,8 @@
 {
-  "asOf": "2026-12-17",
-  "nominal30y": 5.38,
-  "real30y": 3.24,
-  "breakeven30y": 2.14,
+  "asOf": "2026-12-18",
+  "nominal30y": 5.37,
+  "real30y": 3.22,
+  "breakeven30y": 2.15,
   "units": "percent",
   "source": "U.S. Department of the Treasury, Daily Treasury Par Yield Curve and Par Real Yield Curve Rates",
   "sourceUrls": {
