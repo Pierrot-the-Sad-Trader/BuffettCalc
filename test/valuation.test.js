@@ -162,3 +162,16 @@ test('growth fade: implied return uses the faded cash flows', () => {
   const k = V.impliedReturn(141.877, 0.06, 10, 0.0208, price, 0, 1143, 5);
   close(V.intrinsicValue(141.877, 0.06, 10, k, 0.0208, 0, 1143, 5).intrinsicValue, price, 1e-3);
 });
+
+test('growth capital: negative growth is charged nothing, never added back', () => {
+  const iv = V.intrinsicValue(100, -0.03, 10, 0.05, 0.02, 0, 800);
+  iv.rows.forEach((row) => { close(row.growthCapital, 0); close(row.ownerEarnings, row.beforeGrowthCapital); });
+  // same as treating growth as free while growth is negative
+  close(V.intrinsicValue(100, -0.03, 10, 0.05, 0.02, 0, 800).pvExplicit, V.intrinsicValue(100, -0.03, 10, 0.05, 0.02, 0).pvExplicit);
+  // negative long-run growth: no charge after year N either
+  const t = V.intrinsicValue(100, 0.03, 10, 0.05, -0.01, 0, 800);
+  close(t.terminalGrowthCapital, 0);
+  // fade crossing zero: only the positive years are charged
+  const f = V.intrinsicValue(100, 0.04, 10, 0.05, -0.02, 0, 800, 0);
+  f.rows.forEach((row) => assert.ok(row.growthCapital >= 0 && (row.growth > 0 || row.growthCapital === 0)));
+});

@@ -73,7 +73,9 @@
    *   OE_{N+1} = B_N (1+g_LR) (1 - g_LR / ROE)    first year after N
    *
    * g_t is the explicit rate (or the faded path, see growthPath) for N years
-   * and the long-run rate after that. With no equity (null or 0) nothing is
+   * and the long-run rate after that.
+   * A year with negative growth is charged nothing: shrinking does not
+   * release capital back to owners, so the charge is never negative. With no equity (null or 0) nothing is
    * charged and the results are exactly as before.
    */
   function cashFlows(base0, growth, years, gLR, equity, fadeHold) {
@@ -87,13 +89,13 @@
     for (let t = 1; t <= years; t++) {
       const gt = rates[t - 1];
       b = b * (1 + gt);
-      const cap = charge ? b * gt / roe : 0;
+      const cap = charge ? b * Math.max(gt, 0) / roe : 0;
       bases.push(b);
       growthCapital.push(cap);
       coupons.push(b - cap);
     }
     const bNext = b * (1 + gLR);
-    const terminalGrowthCapital = charge ? bNext * gLR / roe : 0;
+    const terminalGrowthCapital = charge ? bNext * Math.max(gLR, 0) / roe : 0;
     return {
       coupons: coupons,
       bases: bases,

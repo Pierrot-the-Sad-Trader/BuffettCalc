@@ -517,13 +517,14 @@
       const cf = V.cashFlows(oe0, growth, years, gLR, equity, fade);
       const g1 = cf.growthRates[0];
       rows.push(['Year 1 growth capital (' + rate(g1, 1) + ' growth)', money(cf.growthCapital[0]) +
-        ' (' + rate(g1 / roe, 0) + ' of earnings)']);
+        ' (' + rate(Math.max(g1, 0) / roe, 0) + ' of earnings)']);
       rows.push(['Growth capital after year ' + years + ' (' + rate(gLR, 2) + ' growth)', money(cf.terminalGrowthCapital) +
-        ' (' + rate(gLR / roe, 0) + ' of earnings)']);
+        ' (' + rate(Math.max(gLR, 0) / roe, 0) + ' of earnings)']);
     }
     out.innerHTML = rows.map(function (x) { return '<div><span>' + x[0] + '</span><b>' + x[1] + '</b></div>'; }).join('');
     out.hidden = false;
     const msgs = [];
+    if ((growth !== null && growth < 0) || (gLR !== null && gLR < 0)) msgs.push('Growth is negative in some years. No growth capital is charged for those years: shrinking is not treated as releasing capital to owners.');
     if (growth !== null && growth >= roe) msgs.push('Explicit growth is at or above the return on equity: growth at this rate uses up all the owner earnings and destroys value.');
     if (gLR !== null && gLR >= roe) msgs.push('Long-run growth is at or above the return on equity, so the value after year ' + years + ' is zero or negative.');
     if (r !== null && roe < r && !msgs.length) msgs.push('Return on equity is below the Treasury yield, so faster growth lowers the value.');

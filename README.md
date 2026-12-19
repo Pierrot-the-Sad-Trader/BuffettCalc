@@ -44,7 +44,9 @@ Step 3 has an optional **Book equity that must grow with the business**
     OE_(N+1) = OE_0 (1 + g)^N (1 + g_LR) (1 − g_LR / ROE)
     terminal value = OE_(N+1) / (r − g_LR)
 
-so each period pays for the growth it actually gets. Growth then adds value
+so each period pays for the growth it actually gets. A year with negative growth is
+charged nothing (the charge is never negative), so shrinking is not treated
+as capital released back to owners. Growth then adds value
 when ROE is above the discount rate and lowers it when ROE is below. The
 implied return, the sensitivity grid and the coupon schedule all use the same
 cash flows. Left blank, nothing is charged and results are exactly as before,

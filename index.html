@@ -304,8 +304,8 @@ N = explicit growth period, often 10 years                    [Convention]
 with growth capital                                           [App addition]
   E_0 = book equity that must grow; ROE = OE_0 / E_0
   B_t      = B_(t-1) (1 + g_t), B_0 = OE_0                 earnings before growth capital
-  OE_t     = B_t * (1 - g_t / ROE)                     t = 1..N
-  OE_(N+1) = B_N (1 + g) * (1 - g / ROE)
+  OE_t     = B_t * (1 - max(g_t, 0) / ROE)             t = 1..N (no charge, and no add-back, when g_t < 0)
+  OE_(N+1) = B_N (1 + g) * (1 - max(g, 0) / ROE)
   terminal value = OE_(N+1) / (r - g), in place of OE_N * (1 + g) / (r - g)
 
 growth fade                                                   [App addition]
